@@ -10,6 +10,14 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog.jsx";
 import { CheckList } from "@/components/ui/check-list.jsx";
+import { Label } from "@/components/ui/label.jsx";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select.jsx";
 import { ProficiencySlider } from "@/components/ui/proficiency-slider.jsx";
 import { useCategories, useTopics, useUserCategories, useUserTopics } from "@/hooks/use-p2p.js";
 import { useProficiency } from "@/hooks/use-proficiency.js";
@@ -30,13 +38,14 @@ import { cn, hasId } from "@/lib/utils.js";
  * grouped under the area they belong to.
  *
  * Only two requests fire on load — the member's areas and the member's topics.
- * The pick-lists live in dialogs and fetch on open, scoped server-side to the
- * area being added to, rather than pulling the whole taxonomy up front.
+ * The pick-lists live in the "Add interests" dialog and fetch on open, topics
+ * scoped server-side to the area being looked at.
  */
-/** "Added Design" for one, "Added 3 areas" for several. */
-function summarise(picked, one, many) {
-  if (picked.length === 1) return `Added ${picked[0].label}`;
-  return `Added ${picked.length} ${picked.length === 1 ? one : many}`;
+/** "Added 1 area and 3 topics". */
+function summariseAdd(areas, topics) {
+  const part = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  const bits = [areas && part(areas, "area"), topics && part(topics, "topic")].filter(Boolean);
+  return `Added ${bits.join(" and ")}`;
 }
 
 export function InterestsManager({ userId, userType, className }) {
@@ -60,8 +69,8 @@ export function InterestsManager({ userId, userType, className }) {
   const [draft, setDraft] = useState({});
 
   const [busy, setBusy] = useState(false);
-  const [addingArea, setAddingArea] = useState(false);
-  const [addingTopicFor, setAddingTopicFor] = useState(null); // the area object
+  // null = closed; {} = open with no area chosen; an area row = open on it.
+  const [adding, setAdding] = useState(null);
 
   const reloadAreas = myAreas.reload;
   const reloadTopics = myTopics.reload;
@@ -140,8 +149,8 @@ export function InterestsManager({ userId, userType, className }) {
             <Layers className="size-3.5 text-primary" /> Areas of interest
           </p>
           <p className="text-[11px] text-muted-foreground">
-            Add an area, then add topics within it.
-            {rates && " Say how well you know each one, then press Save."}
+            Pick an area and its topics in one go.
+            {rates && " Set how well you know each one as you add it."}
           </p>
           {rates && (
             <p className="text-[10px] text-muted-foreground/80">
@@ -160,8 +169,8 @@ export function InterestsManager({ userId, userType, className }) {
           >
             <RefreshCw className={cn("size-3.5", loading && "animate-spin")} />
           </Button>
-          <Button size="sm" className="h-8 text-xs" onClick={() => setAddingArea(true)}>
-            <Plus className="size-3.5" /> Add area
+          <Button size="sm" className="h-8 text-xs" onClick={() => setAdding({})}>
+            <Plus className="size-3.5" /> Add interests
           </Button>
         </div>
       </div>
@@ -194,7 +203,7 @@ export function InterestsManager({ userId, userType, className }) {
 
       {!loading && !error && myAreas.data.length === 0 && (
         <p className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
-          No areas yet. Use “Add area” to get started.
+          No areas yet. Use “Add interests” to get started.
         </p>
       )}
 
@@ -220,9 +229,9 @@ export function InterestsManager({ userId, userType, className }) {
                     size="sm"
                     className="h-8 text-xs"
                     disabled={busy}
-                    onClick={() => setAddingTopicFor(area)}
+                    onClick={() => setAdding(area)}
                   >
-                    <Plus className="size-3.5" /> Add topic
+                    <Plus className="size-3.5" /> Add topics
                   </Button>
                   <Button
                     variant="ghost"
@@ -327,29 +336,29 @@ export function InterestsManager({ userId, userType, className }) {
         </div>
       )}
 
-      {addingArea && (
-        <AddAreaDialog
-          onClose={() => setAddingArea(false)}
-          chosenIds={chosenAreaIds}
-          onPick={(picked) =>
+      {adding && (
+        <AddInterestsDialog
+          startArea={adding.categoryId ? adding : null}
+          chosenAreaIds={chosenAreaIds}
+          chosenTopicIds={chosenTopicIds}
+          rates={rates}
+          levelOf={proficiency.levelOf}
+          onClose={() => setAdding(null)}
+          onSave={({ areaIds, topics }) =>
             run(
-              () => Promise.all(picked.map((p) => addUserCategory(userId, p.value))),
-              summarise(picked, "area", "areas"),
+              async () => {
+                // Area rows first, then the topics under them.
+                await Promise.all(areaIds.map((id) => addUserCategory(userId, id)));
+                await Promise.all(topics.map((t) => addUserTopic(userId, t.topicId)));
+                if (rates && topics.length > 0) {
+                  setLevels(
+                    userId,
+                    Object.fromEntries(topics.map((t) => [t.topicId, t.level])),
+                  );
+                }
+              },
+              summariseAdd(areaIds.length, topics.length),
               reloadAreas,
-            )
-          }
-        />
-      )}
-
-      {addingTopicFor && (
-        <AddTopicDialog
-          area={addingTopicFor}
-          onClose={() => setAddingTopicFor(null)}
-          chosenIds={chosenTopicIds}
-          onPick={(picked) =>
-            run(
-              () => Promise.all(picked.map((p) => addUserTopic(userId, p.value))),
-              summarise(picked, "topic", "topics"),
               reloadTopics,
             )
           }
@@ -360,138 +369,223 @@ export function InterestsManager({ userId, userType, className }) {
 }
 
 /**
- * Shell shared by both pickers — multi-select, so several areas or topics can
- * be added in one go rather than reopening the dialog for each.
+ * One dialog for the whole "add" job (client, 2026-11-07): pick an area, tick
+ * its topics, and — for offerers — set each topic's proficiency right there.
+ * One Save writes the lot, instead of add area → reopen → add topic → back out
+ * → drag sliders → Save.
+ *
+ * Switching area keeps what was ticked in the previous one, so several areas
+ * can be filled in one go. Topics already on the profile show ticked and
+ * locked, which also stops SP 1705 inserting a duplicate (CREATE does not
+ * de-duplicate). Picking an area and no topics adds just the area — for an
+ * offerer that means "the whole category".
  */
-function PickerDialog({ title, subtitle, loading, error, options, emptyText, onPick, onClose }) {
-  const [selected, setSelected] = useState(() => new Set());
+function AddInterestsDialog({
+  startArea,
+  chosenAreaIds,
+  chosenTopicIds,
+  rates,
+  levelOf,
+  onSave,
+  onClose,
+}) {
+  const categories = useCategories();
+  const [areaId, setAreaId] = useState(startArea?.categoryId ?? 0);
+  // topicId -> { topicId, categoryId, topicName, categoryName, level }
+  const [picked, setPicked] = useState(() => new Map());
 
-  const toggle = (value) =>
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(value)) next.delete(value);
-      else next.add(value);
-      return next;
-    });
+  const topics = useTopics({ categoryId: areaId || undefined, enabled: areaId > 0 });
 
-  // CheckList hands back the rows it is currently showing (a search may have
-  // narrowed them) plus whether they are all ticked already.
-  const toggleAll = (shown, allSelected) =>
-    setSelected((prev) => {
-      const next = new Set(prev);
-      for (const o of shown) {
-        if (allSelected) next.delete(o.value);
-        else next.add(o.value);
+  const areaOptions = useMemo(
+    () => categories.data.filter((c) => c.active || chosenAreaIds.has(c.id)),
+    [categories.data, chosenAreaIds],
+  );
+  const area = areaOptions.find((c) => c.id === areaId);
+  const areaName = area?.name || startArea?.categoryName || "";
+
+  const options = useMemo(
+    () =>
+      topics.data.map((t) =>
+        chosenTopicIds.has(t.id)
+          ? { value: t.id, label: t.name, disabled: true, hint: "Already added" }
+          : { value: t.id, label: t.name },
+      ),
+    [topics.data, chosenTopicIds],
+  );
+
+  // Ticked = picked in this dialog, or already on the profile (shown locked).
+  const selected = useMemo(
+    () => ({ has: (id) => picked.has(id) || chosenTopicIds.has(id) }),
+    [picked, chosenTopicIds],
+  );
+
+  const pick = (ids, on) =>
+    setPicked((prev) => {
+      const next = new Map(prev);
+      for (const id of ids) {
+        if (chosenTopicIds.has(id)) continue;
+        if (!on) {
+          next.delete(id);
+          continue;
+        }
+        if (next.has(id)) continue;
+        const t = topics.data.find((x) => x.id === id);
+        next.set(id, {
+          topicId: id,
+          categoryId: areaId,
+          topicName: t?.name || `#${id}`,
+          categoryName: areaName,
+          level: levelOf(id),
+        });
       }
       return next;
     });
 
-  const chosen = options.filter((o) => selected.has(o.value));
+  const setLevel = (id, level) =>
+    setPicked((prev) => {
+      const next = new Map(prev);
+      const row = next.get(id);
+      if (row) next.set(id, { ...row, level });
+      return next;
+    });
+
+  const pickedList = [...picked.values()];
+  // New areas = every area a picked topic sits in, plus the open area itself
+  // (so an area can be added on its own), minus the ones already chosen.
+  const newAreaIds = [
+    ...new Set([...pickedList.map((p) => p.categoryId), areaId].filter((id) => id > 0)),
+  ].filter((id) => !chosenAreaIds.has(id));
+  const canSave = pickedList.length > 0 || newAreaIds.length > 0;
+
+  const save = () => {
+    onSave({ areaIds: newAreaIds, topics: pickedList });
+    onClose();
+  };
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[85vh] w-[calc(100%-2rem)] overflow-hidden p-4 sm:max-w-sm">
+      <DialogContent className="flex max-h-[85vh] w-[calc(100%-2rem)] flex-col overflow-hidden p-4 sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="pr-8 text-base">{title}</DialogTitle>
-          {subtitle && <p className="text-[11px] text-muted-foreground">{subtitle}</p>}
+          <DialogTitle className="pr-8 text-base">Add interests</DialogTitle>
+          <p className="text-[11px] text-muted-foreground">
+            Pick an area, tick its topics
+            {rates ? " and say how well you know each one" : ""}. You can switch area
+            and keep going before you save.
+          </p>
         </DialogHeader>
 
-        {loading && (
-          <div className="space-y-1.5">
-            {[0, 1, 2].map((i) => (
-              <div key={i} className="shimmer h-9 rounded-lg" />
-            ))}
+        <div className="-mx-1 min-h-0 flex-1 space-y-3 overflow-y-auto px-1">
+          <div className="space-y-1">
+            <Label className="text-xs">Area</Label>
+            <Select
+              value={areaId ? String(areaId) : ""}
+              onValueChange={(v) => setAreaId(Number(v))}
+              disabled={categories.loading}
+            >
+              <SelectTrigger className="h-11 text-base md:h-9 md:text-sm">
+                <SelectValue
+                  placeholder={categories.loading ? "Loading areas…" : "Choose an area"}
+                />
+              </SelectTrigger>
+              <SelectContent>
+                {areaOptions.map((c) => (
+                  <SelectItem key={c.id} value={String(c.id)}>
+                    {c.name}
+                    {chosenAreaIds.has(c.id) ? " (added)" : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {categories.error && (
+              <p className="text-xs break-words text-destructive">{categories.error}</p>
+            )}
           </div>
-        )}
 
-        {error && (
-          <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3">
-            <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
-            <p className="text-xs break-words">{error}</p>
-          </div>
-        )}
+          {areaId > 0 && (
+            <div className="rounded-lg border bg-muted/30 p-2.5">
+              <p className="mb-2 text-xs font-medium text-muted-foreground">
+                Topics in {areaName}
+              </p>
+              {topics.loading && (
+                <div className="space-y-1.5">
+                  {[0, 1, 2].map((i) => (
+                    <div key={i} className="shimmer h-9 rounded-lg" />
+                  ))}
+                </div>
+              )}
+              {topics.error && (
+                <p className="text-xs break-words text-destructive">{topics.error}</p>
+              )}
+              {!topics.loading && !topics.error && (
+                <CheckList
+                  options={options}
+                  selected={selected}
+                  onToggle={(id, on) => pick([id], on)}
+                  onToggleAll={(shown, allSelected) =>
+                    pick(
+                      shown.map((o) => o.value),
+                      !allSelected,
+                    )
+                  }
+                  searchable={options.length > 6}
+                  searchPlaceholder={`Search ${areaName} topics…`}
+                  selectAllLabel="Select all in this area"
+                  emptyText={`There are no topics in ${areaName} yet. You can still add the area on its own.`}
+                  listClassName="max-h-56"
+                />
+              )}
+            </div>
+          )}
 
-        {!loading && !error && (
-          <CheckList
-            options={options}
-            selected={selected}
-            onToggle={toggle}
-            onToggleAll={toggleAll}
-            searchable
-            emptyText={emptyText}
-            listClassName="max-h-64"
-          />
-        )}
+          {pickedList.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium">
+                Adding {pickedList.length} topic{pickedList.length === 1 ? "" : "s"}
+              </p>
+              <ul className="space-y-1.5">
+                {pickedList.map((p) => (
+                  <li key={p.topicId} className="rounded-lg border bg-card px-3 py-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="min-w-0 text-[13px] font-medium">
+                        <span className="text-muted-foreground">{p.categoryName}</span>
+                        <span className="px-1.5 text-primary">•</span>
+                        {p.topicName}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => pick([p.topicId], false)}
+                        aria-label={`Remove ${p.topicName}`}
+                        className="-mr-2 -mt-1.5 flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:text-destructive"
+                      >
+                        <X className="size-4" />
+                      </button>
+                    </div>
+                    {rates && (
+                      <ProficiencySlider
+                        compact
+                        label="How well do you know it?"
+                        className="mt-1 border-t pt-1.5"
+                        value={p.level}
+                        onChange={(v) => setLevel(p.topicId, v)}
+                      />
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
 
-        <DialogFooter className="gap-2">
-          <Button variant="ghost" size="sm" className="h-9" onClick={onClose}>
+        <DialogFooter className="flex-row justify-end gap-2">
+          <Button variant="ghost" className="h-11 md:h-9" onClick={onClose}>
             Cancel
           </Button>
-          <Button
-            size="sm"
-            className="h-9"
-            disabled={chosen.length === 0}
-            onClick={() => {
-              onPick(chosen);
-              onClose();
-            }}
-          >
-            <Plus className="size-3.5" />
-            {chosen.length > 1 ? `Add ${chosen.length}` : "Add"}
+          <Button className="h-11 md:h-9" disabled={!canSave} onClick={save}>
+            <Plus className="size-4" /> Save
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
-}
-
-/** Categories not already chosen. Fetches only while open. */
-function AddAreaDialog({ chosenIds, onPick, onClose }) {
-  const { data, loading, error } = useCategories();
-  const options = data
-    .filter((c) => c.active && !chosenIds.has(c.id))
-    .map((c) => ({ value: c.id, label: c.name }));
-
-  return (
-    <PickerDialog
-      title="Add an area of interest"
-      loading={loading}
-      error={error}
-      options={options}
-      emptyText="You've already added every available area."
-      onPick={onPick}
-      onClose={onClose}
-    />
-  );
-}
-
-/**
- * Topics of ONE area, filtered server-side by that category, fetched only while
- * the dialog is open.
- */
-function AddTopicDialog({ area, chosenIds, onPick, onClose }) {
-  const { data, loading, error } = useTopics({ categoryId: area.categoryId });
-  const options = data
-    .filter((t) => !chosenIds.has(t.id))
-    .map((t) => ({ value: t.id, label: t.name }));
-
-  const areaName = area.categoryName || `Category #${area.categoryId}`;
-
-  return (
-    <PickerDialog
-      title={`Add a topic in ${areaName}`}
-      subtitle={`Only topics that belong to ${areaName} are listed.`}
-      loading={loading}
-      error={error}
-      options={options}
-      emptyText={
-        data.length === 0
-          ? `Sorry — there are no topics in ${areaName} yet. An admin needs to create some first.`
-          : `You've already added every topic in ${areaName}.`
-      }
-      onPick={onPick}
-      onClose={onClose}
-    />
   );
 }
 

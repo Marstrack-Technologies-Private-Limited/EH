@@ -215,7 +215,7 @@ export default function Offerers() {
       <div className="mb-3">
         <h1 className="text-lg font-bold tracking-tight md:text-2xl">Find offerers</h1>
         <p className="text-xs text-muted-foreground md:text-sm">
-          Search, filter and see who matches the needs on your profile.
+          Search, filter, and connect with Offerers based on your needs
         </p>
       </div>
 
@@ -365,12 +365,20 @@ export default function Offerers() {
 function OffererResult({ row, showScore, onRequest }) {
   const { offerer, areas, topics, score, sharedTopicIds, sharedCategoryIds, locationLabel } =
     row;
+  // Areas only on the card (client, 2026-11-07) — the full topic list lives on
+  // the profile. An offerer can hold topics without the area row, so areas are
+  // the union of both views. An area is a match if the seeker shares it or
+  // shares a topic inside it; matching ones go first.
   const sharedT = new Set(sharedTopicIds);
   const sharedA = new Set(sharedCategoryIds);
-  // Matching chips first, so "why this offerer" is the first thing you read.
-  const orderedTopics = [...topics].sort(
-    (a, b) => Number(sharedT.has(b.topicId)) - Number(sharedT.has(a.topicId)),
-  );
+  for (const t of topics) if (sharedT.has(t.topicId)) sharedA.add(t.categoryId);
+  const byId = new Map();
+  for (const a of areas) byId.set(a.categoryId, a.categoryName);
+  for (const t of topics) if (!byId.has(t.categoryId)) byId.set(t.categoryId, t.categoryName);
+  const shownAreas = [...byId]
+    .map(([categoryId, categoryName]) => ({ categoryId, categoryName }))
+    .filter((a) => a.categoryName)
+    .sort((a, b) => Number(sharedA.has(b.categoryId)) - Number(sharedA.has(a.categoryId)));
   const profile = `/member/${offerer.id}`;
 
   return (
@@ -408,18 +416,18 @@ function OffererResult({ row, showScore, onRequest }) {
         )}
       </div>
 
-      {(areas.length > 0 || topics.length > 0) && (
+      {shownAreas.length > 0 && (
         <div className="mt-2 border-t pt-2">
           <p className="mb-1.5 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/70">
-            <Layers className="size-3" /> Covers
-            {showScore && sharedT.size + sharedA.size > 0 && (
+            <Layers className="size-3" /> Areas of interest
+            {showScore && shownAreas.some((a) => sharedA.has(a.categoryId)) && (
               <span className="normal-case tracking-normal text-primary">
                 · highlighted = matches your needs
               </span>
             )}
           </p>
           <div className="flex flex-wrap gap-1.5">
-            {areas.map((a) => (
+            {shownAreas.map((a) => (
               <span
                 key={`a-${a.categoryId}`}
                 className={cn(
@@ -432,26 +440,13 @@ function OffererResult({ row, showScore, onRequest }) {
                 {a.categoryName}
               </span>
             ))}
-            {orderedTopics.map((t) => (
-              <span
-                key={`t-${t.topicId}`}
-                className={cn(
-                  "rounded-full border px-2 py-1 text-[10px] leading-none",
-                  sharedT.has(t.topicId)
-                    ? "border-primary bg-primary/10 font-semibold text-primary"
-                    : "text-muted-foreground",
-                )}
-              >
-                {t.topicName}
-              </span>
-            ))}
           </div>
         </div>
       )}
 
       <div className="mt-3 grid grid-cols-2 gap-2">
         <Button size="sm" className="min-h-11 text-xs md:min-h-9" onClick={onRequest}>
-          <Send className="size-3.5" /> Request help
+          <Send className="size-3.5" /> Ask for Guidance
         </Button>
         <Button size="sm" variant="outline" className="min-h-11 text-xs md:min-h-9" asChild>
           <Link to={profile}>

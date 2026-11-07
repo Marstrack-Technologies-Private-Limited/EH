@@ -7,6 +7,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog.jsx";
 import { cn } from "@/lib/utils.js";
+import { OFF_PLATFORM_CONTACT } from "@/api/config.js";
 
 /** Clock only — the date half of a preferred-contact time carries no meaning. */
 function formatTime(value) {
@@ -164,7 +165,7 @@ function SeekViewerBody({ seek, detail, attachments, seeker, categoryName }) {
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto scrollbar-thin pr-1">
           <section>
             <p className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground/70">
-              The issue
+              The challenge
             </p>
             <p className="whitespace-pre-wrap text-sm">
               {seek.narration || "(no description)"}
@@ -197,13 +198,13 @@ function SeekViewerBody({ seek, detail, attachments, seeker, categoryName }) {
             <Field label="Category" value={categoryName} />
             <Field label="Raised on" value={formatDate(seek.raisedOn)} />
             <Field label="Raised at" value={formatTime(seek.raisedAt)} />
-            <Field label="Contact via" value={contact.join(", ")} />
+            {OFF_PLATFORM_CONTACT && <Field label="Contact via" value={contact.join(", ")} />}
             <Field label="Preferred day" value={seek.preferredWeekDay} />
             <Field label="Preferred time" value={formatTime(seek.preferredTime)} />
             {seeker && <Field label="Seeker" value={seeker.name} />}
             {seeker && <Field label="Seeker email" value={seeker.email} />}
             {seeker && <Field label="Seeker location" value={[seeker.city, seeker.country].filter(Boolean).join(", ")} />}
-            <Field label="Phone / WhatsApp" value={seek.callOn} />
+            {OFF_PLATFORM_CONTACT && <Field label="Phone / WhatsApp" value={seek.callOn} />}
             <Field label="Sent to" value={detail?.to} />
             <Field label="Outcome" value={seek.outcome} />
             <Field label="Closed on" value={formatDate(seek.closedAt)} />

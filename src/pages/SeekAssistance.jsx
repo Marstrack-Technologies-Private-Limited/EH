@@ -63,12 +63,13 @@ import {
   getUserByRegNo,
   isImageFile,
   latestPerOfferer,
+  pendingReplyCount,
   saveSeek,
   saveSeekAttachment,
   saveSeekDetail,
 } from "@/api/p2p.js";
 import { uploadFile } from "@/api/http.js";
-import { RESPONSE_DECISION, USER_TYPE, WEEK_DAYS } from "@/api/config.js";
+import { OFF_PLATFORM_CONTACT, RESPONSE_DECISION, USER_TYPE, WEEK_DAYS } from "@/api/config.js";
 import { RateOffererDialog } from "@/components/rate-offerer-dialog.jsx";
 import PageContainer from "@/components/layout/page-container.jsx";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs.jsx";
@@ -159,9 +160,8 @@ export default function SeekAssistance() {
   const { regNo } = useMyRegNo(user);
 
   const offererParam = params.get("offerer");
-  const [audience, setAudience] = useState(
-    offererParam ? AUDIENCE.OFFERER : AUDIENCE.TOPICS,
-  );
+  // Always one offerer for a new request (client, 2026-11-07).
+  const [audience, setAudience] = useState(AUDIENCE.OFFERER);
 
   const myTopics = useUserTopics({ userId: regNo });
   const allTopics = useTopics();
@@ -176,6 +176,17 @@ export default function SeekAssistance() {
   const seekDetails = useSeekDetailIndex();
   const seekAttachments = useSeekAttachmentIndex();
   const responses = useOffererResponseIndex();
+  // Requests with a reply waiting for the seeker — badged on the card and the
+  // tab so a reply can't go unnoticed (client, 2026-11-07).
+  const newReplySeekIds = useMemo(
+    () =>
+      new Set(
+        seeks.data
+          .filter((s) => pendingReplyCount(responses.index.get(s.id)) > 0)
+          .map((s) => s.id),
+      ),
+    [seeks.data, responses.index],
+  );
   const myRatings = useRatings({ seekerId: regNo });
   // { seekId, offerer } while the rating dialog is open.
   const [rating, setRating] = useState(null);
@@ -398,12 +409,14 @@ export default function SeekAssistance() {
    */
   const missing = useMemo(() => {
     const m = [];
-    if (!issue.trim()) m.push("Description of the issue");
+    if (!issue.trim()) m.push("Description of the challenge you are facing");
     if (!categoryIds.length) m.push("Category");
     if (audience === AUDIENCE.OFFERER && !targetOfferer) m.push("Offerer");
     if (audience === AUDIENCE.TOPICS && chosen.size === 0) m.push("At least one service");
-    if (!byEmail && !byWhatsapp && !byCall) m.push("At least one way to contact you");
-    if ((byWhatsapp || byCall) && !phone.trim()) m.push("Phone / WhatsApp number");
+    if (OFF_PLATFORM_CONTACT) {
+      if (!byEmail && !byWhatsapp && !byCall) m.push("At least one way to contact you");
+      if ((byWhatsapp || byCall) && !phone.trim()) m.push("Phone / WhatsApp number");
+    }
     return m;
   }, [
     issue,
@@ -514,6 +527,7 @@ export default function SeekAssistance() {
 
   const cancelEdit = useCallback(() => {
     setEditing(null);
+    setAudience(AUDIENCE.OFFERER);
     setIssue("");
     setFiles([]);
     setCategoryTouched(false);
@@ -604,9 +618,11 @@ export default function SeekAssistance() {
       !editing && categoryIds.length > 1
         ? `This raises ${categoryIds.length} tickets — one per category.`
         : null,
-      `Contact: ${[byEmail && "email", byWhatsapp && "WhatsApp", byCall && "call"]
-        .filter(Boolean)
-        .join(", ")}${phone.trim() ? ` (${phone.trim()})` : ""}`,
+      OFF_PLATFORM_CONTACT
+        ? `Contact: ${[byEmail && "email", byWhatsapp && "WhatsApp", byCall && "call"]
+            .filter(Boolean)
+            .join(", ")}${phone.trim() ? ` (${phone.trim()})` : ""}`
+        : "Contact: on the platform only",
       preferredWeekDay || preferredTime
         ? `Preferred: ${[preferredWeekDay, preferredTime].filter(Boolean).join(" ")}`
         : null,
@@ -668,9 +684,10 @@ export default function SeekAssistance() {
           categoryId: cid,
           narration: issue.trim(),
           urgency: editing?.urgency || "",
-          byEmail,
-          byWhatsapp,
-          callOn: byWhatsapp || byCall ? phone.trim() : "",
+          // Off-platform contact is switched off: always saved as no.
+          byEmail: OFF_PLATFORM_CONTACT && byEmail,
+          byWhatsapp: OFF_PLATFORM_CONTACT && byWhatsapp,
+          callOn: OFF_PLATFORM_CONTACT && (byWhatsapp || byCall) ? phone.trim() : "",
           preferredTime: timeToDateTime(preferredTime),
           preferredWeekDay,
           ...(editing ? { raisedOn: editing.raisedOn, raisedAt: editing.raisedAt } : {}),
@@ -786,7 +803,7 @@ export default function SeekAssistance() {
       <div className="mb-3">
         <h1 className="text-lg font-bold tracking-tight md:text-xl">Seek assistance</h1>
         <p className="text-xs text-muted-foreground">
-          Describe your issue and choose who should see it.
+          Describe your challenges and reach out to an offerer for guidance
         </p>
       </div>
 
@@ -798,6 +815,14 @@ export default function SeekAssistance() {
           <TabsTrigger value="list">
             <Ticket className="size-3.5" /> My enquiries
             {seeks.meta.totalRecords > 0 && ` (${seeks.meta.totalRecords})`}
+            {newReplySeekIds.size > 0 && (
+              <span
+                className="ml-1 rounded-full bg-primary px-1.5 text-[10px] font-semibold leading-4 text-primary-foreground"
+                aria-label={`${newReplySeekIds.size} with a new reply`}
+              >
+                {newReplySeekIds.size}
+              </span>
+            )}
           </TabsTrigger>
         </TabsList>
 
@@ -822,29 +847,29 @@ export default function SeekAssistance() {
             )}
         {/* Who it goes to */}
         <section className="rounded-lg border bg-card p-3">
-          <p className="mb-2 text-sm font-semibold">Send this to</p>
-          <div className="mb-3 inline-flex flex-wrap items-center gap-0.5 rounded-lg bg-muted p-1">
-            {[
-              { key: AUDIENCE.OFFERER, label: "One offerer", icon: UserIcon },
-              { key: AUDIENCE.CATEGORY, label: "Everyone in a category", icon: Layers },
-              { key: AUDIENCE.TOPICS, label: "By my topics", icon: Users },
-            ].map((o) => (
-              <button
-                key={o.key}
+          {/* One offerer only (client, 2026-11-07): "Everyone in a category" and
+              "By my topics" showed the request to every offerer with that
+              category/topic, weak matches included — that breaks the one-to-one
+              idea. New requests always go to one offerer. An older request that
+              was shared wider keeps its mode on edit, with a way to narrow it. */}
+          <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
+            <UserIcon className="size-3.5 text-primary" /> Send this to one offerer
+          </p>
+          {audience !== AUDIENCE.OFFERER && (
+            <div className="mb-3 rounded-lg border border-dashed p-2.5 text-[11px] text-muted-foreground">
+              This earlier request was shared with every offerer
+              {audience === AUDIENCE.CATEGORY ? " in its category" : " of its topics"}.
+              <Button
                 type="button"
-                onClick={() => setAudience(o.key)}
-                className={cn(
-                  "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-medium transition-colors cursor-pointer",
-                  audience === o.key
-                    ? "bg-primary/15 text-primary shadow-sm"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
+                variant="outline"
+                size="sm"
+                className="mt-2 h-11 w-full text-xs md:h-8"
+                onClick={() => setAudience(AUDIENCE.OFFERER)}
               >
-                <o.icon className="size-3.5" />
-                {o.label}
-              </button>
-            ))}
-          </div>
+                Send it to one offerer instead
+              </Button>
+            </div>
+          )}
 
           {audience === AUDIENCE.OFFERER && (
             <div className="space-y-1">
@@ -983,7 +1008,7 @@ export default function SeekAssistance() {
         {/* The issue */}
         <section className="space-y-1 rounded-lg border bg-card p-3">
           <Label htmlFor="issue" className="text-sm font-semibold">
-            Describe the issue in detail
+            Describe the challenge you are facing
           </Label>
           <Textarea
             id="issue"
@@ -1104,6 +1129,14 @@ export default function SeekAssistance() {
             </Select>
           </div>
 
+          {!OFF_PLATFORM_CONTACT && (
+            <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground sm:col-span-2">
+              <MessageCircle className="mt-0.5 size-3.5 shrink-0 text-primary" />
+              All communication stays on the platform — the offerer replies to you here.
+            </p>
+          )}
+
+          {OFF_PLATFORM_CONTACT && (
           <div className="space-y-1.5 sm:col-span-2">
             <Label className="text-[10px] uppercase tracking-wide text-muted-foreground/70">
               How should we contact you?
@@ -1128,8 +1161,9 @@ export default function SeekAssistance() {
               ))}
             </div>
           </div>
+          )}
 
-          {(byWhatsapp || byCall) && (
+          {OFF_PLATFORM_CONTACT && (byWhatsapp || byCall) && (
             <div className="space-y-1">
               <Label htmlFor="contact-value">Phone / WhatsApp number</Label>
               <Input
@@ -1151,7 +1185,7 @@ export default function SeekAssistance() {
             />
           </div>
 
-          {byEmail && (
+          {OFF_PLATFORM_CONTACT && byEmail && (
             <p className="text-[10px] text-muted-foreground sm:col-span-2">
               Email goes to your account address, {user?.email || "—"}.
             </p>
@@ -1198,12 +1232,23 @@ export default function SeekAssistance() {
           ) : (
             <ul className="space-y-1.5">
               {seeks.data.map((s) => (
-                <li key={s.id} className="rounded-lg border bg-card p-3">
+                <li
+                  key={s.id}
+                  className={cn(
+                    "rounded-lg border bg-card p-3",
+                    newReplySeekIds.has(s.id) && "border-primary/60 ring-1 ring-primary/30",
+                  )}
+                >
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="font-mono text-xs font-semibold">#{s.id}</span>
                     <span className="text-[11px] text-muted-foreground">
                       {formatWhen(s.raisedOn, s.raisedAt)}
                     </span>
+                    {newReplySeekIds.has(s.id) && (
+                      <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-semibold text-primary-foreground">
+                        New reply
+                      </span>
+                    )}
                     <span className="ml-auto rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
                       {s.closed || "Open"}
                     </span>
@@ -1300,8 +1345,8 @@ export default function SeekAssistance() {
                             className="h-11 md:h-8"
                             onClick={() => setOffersFor(s.id)}
                           >
-                            <Inbox className="size-3.5" /> {pending.length} new offer
-                            {pending.length > 1 ? "s" : ""}
+                            <Inbox className="size-3.5" /> Read {pending.length} new repl
+                            {pending.length > 1 ? "ies" : "y"}
                           </Button>
                         ) : offers.length > 0 ? (
                           <Button

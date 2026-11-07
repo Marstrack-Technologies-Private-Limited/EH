@@ -114,6 +114,8 @@ it 501s as a query param. Select-only.
 | Need | Detail |
 |---|---|
 | Close / resolve SP | `OT_SEEKER_ASSISTANCE_SUCCESS_FAILURE`, `_CLOSED`, `_CLOSED_DATE` are on 1818 but have no parameter on 1821, so they are always null |
+| **Cancel enquiry (client, 2026-11-07)** | The client wants a seeker to cancel/delete their own enquiry from *My enquiries*. Needs either (a) a cancel SP — `OT_SEEK_ASSISTANCE_ID`, `OT_SEEKER_ID` (so only the owner can cancel), writing `_CLOSED = 'CANCELLED'` + `_CLOSED_DATE` — preferred, keeps history and offerer responses intact; or (b) a header-delete SP that also clears its detail (1820), attachments (1824/1825) and responses (1903). Please also publish the `_CLOSED` value list (e.g. OPEN / CANCELLED / RESOLVED) |
+| **1910–1929** | Checked 2026-11-07: registered (501 to an empty call, as a view and as an SP), undocumented. If one of these is the close/cancel SP or the chat objects, please publish its name and parameters |
 | `OT_SEEK_ASSISTANCE_SEEKER_ID` | On 1818, no parameter on 1821, always null. Distinct from `OT_SEEKER_ID` — dead column, or is 1821 incomplete? |
 | Proper detail table | One row per topic plus an offerer id, so the compose/parse stopgap can go |
 | Seeker filter on 1820 | 1820 has no seeker column, so a seeker's details cannot be filtered server-side — the app reads the view whole and indexes by seek id |

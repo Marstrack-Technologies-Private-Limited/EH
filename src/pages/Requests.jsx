@@ -46,7 +46,7 @@ import {
 } from "@/hooks/use-p2p.js";
 import { parseSeekDetail } from "@/lib/seek-matching.js";
 import { sendOffer } from "@/api/p2p.js";
-import { RESPONSE_DECISION, SPS } from "@/api/config.js";
+import { OFF_PLATFORM_CONTACT, RESPONSE_DECISION, SPS } from "@/api/config.js";
 import PageContainer from "@/components/layout/page-container.jsx";
 import { SeekViewerDialog } from "@/components/seek-viewer.jsx";
 import { hasId, initials } from "@/lib/utils.js";
@@ -446,23 +446,28 @@ export default function Requests() {
                 {/* How the seeker asked to be reached — the SP will act on this. */}
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground">
                   <Clock className="size-3" />
-                  <span>Reply via</span>
-                  {s.byEmail && (
+                  {/* Off-platform contact is switched off: reply on the platform,
+                      and don't surface the phone/email an older seek stored. */}
+                  {!OFF_PLATFORM_CONTACT && <span>Reply on the platform</span>}
+                  {OFF_PLATFORM_CONTACT && <span>Reply via</span>}
+                  {OFF_PLATFORM_CONTACT && s.byEmail && (
                     <span className="flex items-center gap-1">
                       <Mail className="size-3" /> {seeker?.email || "email"}
                     </span>
                   )}
-                  {s.byWhatsapp && (
+                  {OFF_PLATFORM_CONTACT && s.byWhatsapp && (
                     <span className="flex items-center gap-1">
                       <MessageCircle className="size-3" /> WhatsApp {s.callOn}
                     </span>
                   )}
-                  {s.callOn && !s.byWhatsapp && (
+                  {OFF_PLATFORM_CONTACT && s.callOn && !s.byWhatsapp && (
                     <span className="flex items-center gap-1">
                       <Phone className="size-3" /> {s.callOn}
                     </span>
                   )}
-                  {!s.byEmail && !s.byWhatsapp && !s.callOn && <span>no preference given</span>}
+                  {OFF_PLATFORM_CONTACT && !s.byEmail && !s.byWhatsapp && !s.callOn && (
+                    <span>no preference given</span>
+                  )}
                   {(s.preferredWeekDay || s.preferredTime) && (
                     <span>
                       · prefers {[s.preferredWeekDay, formatTime(s.preferredTime)].filter(Boolean).join(" ")}

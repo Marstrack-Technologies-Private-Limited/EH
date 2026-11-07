@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { AlertCircle, ArrowLeft, Calendar, Inbox, MapPin, Send } from "lucide-react";
+import { AlertCircle, ArrowLeft, Cake, Calendar, Inbox, Mail, MapPin, Send } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -19,7 +19,13 @@ import {
   useUserTopics,
 } from "@/hooks/use-p2p.js";
 import { parseSeekDetail } from "@/lib/seek-matching.js";
-import { getUserByRegNo } from "@/api/p2p.js";
+import {
+  areConnected,
+  canSeeField,
+  getUserByRegNo,
+  listFieldVisibility,
+  resolveFieldVisibility,
+} from "@/api/p2p.js";
 import { MemberActivity } from "@/components/member-activity.jsx";
 import { MemberReviews } from "@/components/member-reviews.jsx";
 import { hasId } from "@/lib/utils.js";
@@ -96,6 +102,46 @@ export default function MemberProfile() {
   }, [topics.data]);
 
   const role = member?.type === "OFFERER" ? "offerer" : "seeker";
+
+  // Per-field privacy (views 1908 + 1903). Until both are read every gated
+  // field stays hidden, so nothing private flashes up.
+  const [visibility, setVisibility] = useState(null);
+  const [connected, setConnected] = useState(false);
+  useEffect(() => {
+    if (!member) return;
+    let live = true;
+    setVisibility(null);
+    const viewerIsOfferer = user?.role === "offerer";
+    const pair =
+      member.type === "OFFERER"
+        ? { seekerId: myRegNo, offererId: member.id }
+        : { seekerId: member.id, offererId: myRegNo };
+    const checkConnection =
+      hasId(myRegNo) && viewerIsOfferer !== (member.type === "OFFERER")
+        ? areConnected(pair).catch(() => false)
+        : Promise.resolve(false);
+    Promise.all([
+      listFieldVisibility({ userId: member.id, type: member.type }).catch(() => ({})),
+      checkConnection,
+    ]).then(([stored, isConnected]) => {
+      if (!live) return;
+      setVisibility(resolveFieldVisibility(member.privacyLevel, stored));
+      setConnected(isConnected);
+    });
+    return () => {
+      live = false;
+    };
+  }, [member, myRegNo, user?.role]);
+
+  const isSelf = hasId(myRegNo) && member?.id === myRegNo;
+  const isTeam = user?.role === "admin";
+  const shows = (field) =>
+    Boolean(visibility) &&
+    canSeeField(visibility[field], { self: isSelf || isTeam, connected });
+  const publicName = member?.displayName || member?.name || "(no name)";
+  const age = member?.dob
+    ? Math.floor((Date.now() - new Date(member.dob).getTime()) / (365.25 * 24 * 3600 * 1000))
+    : null;
   const [requestsOpen, setRequestsOpen] = useState(false);
 
   return (
@@ -134,15 +180,35 @@ export default function MemberProfile() {
                 </>
               ) : (
                 <>
-                  <UserAvatar user={member} className="size-20" />
-                  <h1 className="mt-3 text-lg font-bold">{member.name || "(no name)"}</h1>
+                  <UserAvatar
+                    user={{
+                      ...member,
+                      name: publicName,
+                      avatar: shows("PHOTO") ? member.avatar : undefined,
+                    }}
+                    className="size-20"
+                  />
+                  <h1 className="mt-3 text-lg font-bold">{publicName}</h1>
+                  {shows("FULL_NAME") && member.name && member.name !== publicName && (
+                    <p className="text-xs text-muted-foreground">{member.name}</p>
+                  )}
                   <div className="mt-1.5">
                     <RoleBadge role={role} />
                   </div>
-                  {(member.city || member.country) && (
+                  {shows("LOCATION") && (member.city || member.country) && (
                     <p className="mt-3 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                       <MapPin className="size-3.5" />
                       {[member.city, member.country].filter(Boolean).join(", ")}
+                    </p>
+                  )}
+                  {shows("EMAIL") && member.email && (
+                    <p className="mt-1.5 inline-flex items-center gap-1.5 break-all text-xs text-muted-foreground">
+                      <Mail className="size-3.5 shrink-0" /> {member.email}
+                    </p>
+                  )}
+                  {shows("DOB") && age > 0 && age < 120 && (
+                    <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <Cake className="size-3.5" /> {age} years old
                     </p>
                   )}
                   {member.registeredAt && (
@@ -163,12 +229,14 @@ export default function MemberProfile() {
                 <CardTitle className="text-sm md:text-base">About</CardTitle>
               </CardHeader>
               <CardContent>
-                {loading ? (
+                {loading || !visibility ? (
                   <div className="shimmer h-4 w-3/4 rounded" />
-                ) : (
+                ) : shows("ABOUT") ? (
                   <p className="whitespace-pre-wrap text-sm text-muted-foreground">
                     {member.info || "Nothing added yet."}
                   </p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">This member keeps this private.</p>
                 )}
               </CardContent>
             </Card>
@@ -229,7 +297,7 @@ export default function MemberProfile() {
       <Dialog open={requestsOpen} onOpenChange={setRequestsOpen}>
         <DialogContent className="max-h-[85vh] w-[calc(100%-2rem)] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>{member?.name || "This seeker"}'s requests</DialogTitle>
+            <DialogTitle>{member ? publicName : "This seeker"}'s requests</DialogTitle>
             <DialogDescription>
               Only open requests for the services you offer.
             </DialogDescription>

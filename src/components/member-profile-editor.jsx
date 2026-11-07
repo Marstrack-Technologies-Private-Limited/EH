@@ -341,7 +341,7 @@ export function MemberProfileEditor({ open, onOpenChange, regNo, onSaved }) {
               <Label htmlFor="me-info">
                 {form.userType === "OFFERER"
                   ? "What you help people with"
-                  : "What you're looking for"}
+                  : "About me"}
               </Label>
               <Textarea
                 id="me-info"

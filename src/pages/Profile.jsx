@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { MapPin, Pencil, Calendar, Mail, AlertCircle, ShieldCheck } from "lucide-react";
+import { MapPin, Pencil, Calendar, Mail, AlertCircle } from "lucide-react";
 import PageHeader from "@/components/layout/page-header.jsx";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card.jsx";
 import { Button } from "@/components/ui/button.jsx";
@@ -16,6 +15,7 @@ import { PRIVACY_OPTIONS } from "@/api/config.js";
 import { MemberActivity } from "@/components/member-activity.jsx";
 import { AcceptedWork } from "@/components/accepted-work.jsx";
 import { MemberReviews } from "@/components/member-reviews.jsx";
+import { FieldVisibilityCard } from "@/components/field-visibility-card.jsx";
 import PageContainer from "@/components/layout/page-container.jsx";
 
 export default function Profile() {
@@ -140,38 +140,24 @@ export default function Profile() {
             </CardContent>
           </Card>
 
-          {/* Visibility summary (client feedback, 2026-10-06). The full chart
-              lives on /how-it-works; rows in src/data/visibility.js. */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <ShieldCheck className="size-4 text-primary" /> Who can see your details
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-xs text-muted-foreground">
-              <p>
-                <span className="font-semibold text-foreground">Other members:</span> your
-                name, city, bio and topics.
-              </p>
-              <p>
-                <span className="font-semibold text-foreground">Only you and the EH team:</span>{" "}
-                your email and date of birth.
-              </p>
-              <Link
-                to="/how-it-works#privacy"
-                className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline md:min-h-0"
-              >
-                See the full chart
-              </Link>
-            </CardContent>
-          </Card>
+          {record && (
+            <FieldVisibilityCard
+              regNo={record.id}
+              type={record.type}
+              privacyLevel={record.privacyLevel}
+            />
+          )}
         </div>
 
         <div className="space-y-4 md:col-span-2">
+          {/* Order (client, 2026-11-07): areas/topics of interest first,
+              reviews last. Backed by views 1703/1704 and SPs 1702/1705. */}
+          <InterestsManager userId={regNo} />
+
           <Card>
             <CardHeader>
               <CardTitle className="text-base">
-                {isOfferer ? "What I help people with" : "What I'm looking for"}
+                {isOfferer ? "What I help people with" : "About me"}
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -185,12 +171,9 @@ export default function Profile() {
             </CardContent>
           </Card>
 
-          {/* Backed by views 1703/1704 and SPs 1702/1705 — the real record. */}
           {isOfferer && hasId(regNo) && <AcceptedWork offererId={regNo} />}
 
           {record && <MemberReviews regNo={record.id} type={record.type} own />}
-
-          <InterestsManager userId={regNo} />
         </div>
       </div>
 

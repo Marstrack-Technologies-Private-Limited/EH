@@ -3,7 +3,10 @@ import {
   CREATE,
   DELETE,
   EXISTING,
+  FIELD_VISIBILITY,
   NEW,
+  PRIVACY_FIELDS,
+  PRIVACY_LEVEL,
   RATING_MAX,
   RATING_MIN,
   RESPONSE_DECISION,
@@ -1110,6 +1113,19 @@ export function latestPerOfferer(list = []) {
   return [...byOfferer.values()];
 }
 
+/**
+ * Replies on one request still waiting for the seeker — what "New reply"
+ * counts (client, 2026-11-07: seekers were missing replies). Zero once the
+ * seeker has accepted someone, matching the card, which then shows the
+ * accepted offerer instead. Read status can't clear it yet: nothing writes
+ * OT_RESPONSE_READ_STATUS on 1903, so a reply stays "new" until answered.
+ */
+export function pendingReplyCount(list = []) {
+  const offers = latestPerOfferer(list);
+  if (offers.some((r) => r.decision === RESPONSE_DECISION.ACCEPT)) return 0;
+  return offers.filter((r) => !r.decision).length;
+}
+
 /* ------------------------------------------------------------- ratings */
 
 /**
@@ -1263,4 +1279,104 @@ export async function getMemberActivity({ regNo, type }) {
     accepted: accepted.size,
     ratingsGiven: ratings.data.length,
   };
+}
+
+/* ---------------------------------------------------- per-field privacy */
+
+/** View 1908 row → { userId, type, field, visibility }. */
+export function normalizeFieldVisibility(row) {
+  return {
+    userId: num(row.OM_USER_ID),
+    type: str(row.OM_USER_TYPE).trim().toUpperCase(),
+    field: str(row.OM_USER_FIELD).trim().toUpperCase(),
+    visibility: str(row.OM_USER_FIELD_VISIBILITY).trim().toUpperCase(),
+  };
+}
+
+const KNOWN_VISIBILITY = new Set(Object.values(FIELD_VISIBILITY));
+
+/**
+ * View 1908 — what a member chose, as { FIELD: VISIBILITY }. Only fields they
+ * have saved are present; `resolveFieldVisibility` fills in the defaults. If a
+ * field ever has more than one row, the last one the view returns wins.
+ */
+export async function listFieldVisibility({ userId, type } = {}) {
+  if (!hasId(userId)) return {};
+  const filters = { OM_USER_ID: userId };
+  if (type) filters.OM_USER_TYPE = str(type).toUpperCase();
+  const { rows } = await getViewAll(VIEWS.FIELD_VISIBILITY, { filters });
+  const out = {};
+  for (const r of rows.map(normalizeFieldVisibility)) {
+    if (r.field && KNOWN_VISIBILITY.has(r.visibility)) out[r.field] = r.visibility;
+  }
+  return out;
+}
+
+/** Every field's visibility: the member's own choice, else their option's default. */
+export function resolveFieldVisibility(privacyLevel, stored = {}) {
+  const level = privacyLevel === PRIVACY_LEVEL.A ? "A" : "B";
+  const out = {};
+  for (const f of PRIVACY_FIELDS) out[f.key] = stored[f.key] || f.defaults[level];
+  return out;
+}
+
+/** Can this viewer see a field set to `visibility`? */
+export function canSeeField(visibility, { self = false, connected = false } = {}) {
+  if (self) return true;
+  if (visibility === FIELD_VISIBILITY.PUBLIC) return true;
+  if (visibility === FIELD_VISIBILITY.CONNECTIONS) return connected;
+  return false;
+}
+
+/**
+ * SP 1909 — @OM_USER_ID, @OM_USER_TYPE, @OM_USER_FIELD, @OM_USER_FIELD_VISIBILITY.
+ * Verified 2026-10-31: the bare four keys → 201 `Document Saved` (no status
+ * keys, like 1905/1907), and it upserts per (user, type, field) — saving the
+ * same field twice leaves one row.
+ */
+const callFieldVisibilitySp = (params) => callSp(SPS.SAVE_FIELD_VISIBILITY, params);
+
+/**
+ * Save a member's field choices. Reads 1908 first and writes only the fields
+ * that actually changed, so an unchanged form sends nothing.
+ *
+ * @returns {Promise<number>} how many fields were saved
+ */
+export async function saveFieldVisibility({ userId, type, values }) {
+  if (!hasId(userId)) throw new Error("No member id to save privacy settings for.");
+  const userType = str(type).toUpperCase();
+  const current = await listFieldVisibility({ userId, type: userType });
+  const changed = PRIVACY_FIELDS.filter(
+    (f) => KNOWN_VISIBILITY.has(values[f.key]) && values[f.key] !== current[f.key],
+  );
+  for (const f of changed) {
+    await callFieldVisibilitySp({
+      OM_USER_ID: Number(userId),
+      OM_USER_TYPE: userType,
+      OM_USER_FIELD: f.key,
+      OM_USER_FIELD_VISIBILITY: values[f.key],
+    });
+  }
+  return changed.length;
+}
+
+/**
+ * True when the seeker has accepted an offer from this offerer on any of the
+ * seeker's requests — that unlocks "Accepted only" fields both ways.
+ */
+export async function areConnected({ seekerId, offererId }) {
+  if (!hasId(seekerId) || !hasId(offererId)) return false;
+  const [seeks, responses] = await Promise.all([
+    listSeeks({ seekerId }),
+    listOffererResponses({ offererId }),
+  ]);
+  const seekIds = new Set(seeks.data.map((x) => x.id));
+  // Newest first, so the first row per request is its current state.
+  const seen = new Set();
+  for (const r of responses.data) {
+    if (!seekIds.has(r.seekId) || seen.has(r.seekId)) continue;
+    seen.add(r.seekId);
+    if (r.decision === RESPONSE_DECISION.ACCEPT) return true;
+  }
+  return false;
 }

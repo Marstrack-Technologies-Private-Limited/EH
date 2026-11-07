@@ -13,17 +13,19 @@ import {
   AlertCircle,
   ChevronRight,
   LifeBuoy,
+  MessageCircle,
 } from "lucide-react";
 import { MatchRing } from "@/components/match-ring.jsx";
 import { MemberActivity } from "@/components/member-activity.jsx";
 import { useOffererMatches } from "@/hooks/use-offerer-matches.js";
-import { isSeekOpen } from "@/api/p2p.js";
+import { isSeekOpen, pendingReplyCount } from "@/api/p2p.js";
 import { Button } from "@/components/ui/button.jsx";
 import { useAuth } from "@/hooks/use-auth.js";
 import {
   useCounts,
   useMyRegNo,
   useOffererRequests,
+  useOffererResponseIndex,
   useSeeks,
   useUsers,
 } from "@/hooks/use-p2p.js";
@@ -175,14 +177,22 @@ function SeekerDashboard() {
   const { user } = useAuth();
   const matches = useOffererMatches(user);
   const seeks = useSeeks({ seekerId: matches.regNo });
+  const responses = useOffererResponseIndex({ enabled: seeks.data.length > 0 });
+  // Requests with an offerer reply still waiting for the seeker.
+  const newReplies = seeks.data.filter(
+    (s) => pendingReplyCount(responses.index.get(s.id)) > 0,
+  ).length;
 
   const ranked = useMemo(
     () => matches.rows.filter((r) => r.isMatch).sort((a, b) => b.score - a.score),
     [matches.rows],
   );
   const openSeeks = seeks.data.filter(isSeekOpen).length;
-  const needs = matches.myTopics.length + matches.myAreas.length;
-  const hasNeeds = needs > 0;
+  // The tile counts topics only. It used to add areas + topics together, so
+  // 2 areas + 5 topics read as "7" (client feedback, 2026-11-07).
+  const topicCount = matches.myTopics.length;
+  const areaCount = matches.myAreas.length;
+  const hasNeeds = topicCount + areaCount > 0;
 
   return (
     <Wrap>
@@ -199,6 +209,20 @@ function SeekerDashboard() {
       />
 
       <ErrorNote error={matches.error || seeks.error} onRetry={matches.reload} />
+
+      {newReplies > 0 && (
+        <Link
+          to="/seek-assistance?tab=list"
+          className="mb-3 flex min-h-11 items-center gap-2 rounded-lg border border-primary/50 bg-primary/10 px-3 py-2.5 text-sm font-medium text-primary transition-colors hover:bg-primary/15"
+        >
+          <MessageCircle className="size-4 shrink-0" />
+          <span className="min-w-0 flex-1">
+            You have {newReplies === 1 ? "a new reply" : `${newReplies} new replies`} from{" "}
+            {newReplies === 1 ? "an offerer" : "offerers"}
+          </span>
+          <ChevronRight className="size-4 shrink-0" />
+        </Link>
+      )}
 
       {/* Each tile is the seeker's own number and opens the page behind it. */}
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-3">
@@ -217,8 +241,8 @@ function SeekerDashboard() {
           to="/seek-assistance?tab=list"
         />
         <Stat
-          label="My topics & areas"
-          value={needs}
+          label={`My topics · ${areaCount} area${areaCount === 1 ? "" : "s"}`}
+          value={topicCount}
           icon={Tag}
           loading={matches.loading}
           to="/profile"

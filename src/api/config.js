@@ -48,6 +48,7 @@ export const VIEWS = {
   OFFERER_RESPONSES: 1903, // RESPONSES DONE BY OFFERER TO SEEKERS REQUESTS
   NEW_RESPONSE_ID: 1904, // NEW RESPONSE ID — {"NEWREPONSEID":n} (sic), read positionally
   RATINGS: 1906, // VIEW RATINGS — filter by OT_TO_OFFERER_ID / OT_FROM_SEEKER_ID
+  FIELD_VISIBILITY: 1908, // VIEW USER PRIVACY — one row per (user, type, field)
 };
 
 /**
@@ -79,6 +80,7 @@ export const SPS = {
   DELETE_SEEK_IMAGE: 1829, // MT_DELETE_SEEKER_IMAGE_ATTACHMENT — see below
   SAVE_OFFERER_RESPONSE: 1905, // SAVE RESPONSE TO SEEKER BY OFFERER — emails from SQL
   SAVE_RATING: 1907, // seeker rates offerer after the work is complete
+  SAVE_FIELD_VISIBILITY: 1909, // SAVE PRIVACY — who can see one profile field
 };
 
 /**
@@ -115,6 +117,15 @@ export const RATING_MAX = 5;
  * The column is VARCHAR and stores the label verbatim, so send these strings.
  */
 export const URGENCY_OPTIONS = ["Critical", "Semi urgent", "Moderate", "Can wait"];
+
+/**
+ * Email / WhatsApp / Call on a seek (client, 2026-11-07): OFF for now — all
+ * communication stays on the platform. With this false the Seek Assistance
+ * form hides the three options and saves them as 0 / "" on every new or
+ * updated seek, and offerer screens stop showing phone numbers. Flip to true
+ * to bring them back; nothing else needs changing.
+ */
+export const OFF_PLATFORM_CONTACT = false;
 
 /** @OT_SEEKER_REQUIRED_TO_BE_CONTACTED_PREFERRED_WEEK_DAY — days of the week. */
 export const WEEK_DAYS = [
@@ -168,6 +179,37 @@ export const PRIVACY_OPTIONS = [
     desc: "Real name, photo, phone and ID checks. Coming later.",
     available: false,
   },
+];
+
+/**
+ * Per-field privacy — view 1908 / SP 1909 (added 2026-10-31). Each row says
+ * who can see one profile field of one member:
+ *   OM_USER_ID, OM_USER_TYPE (SEEKER / OFFERER), OM_USER_FIELD, OM_USER_FIELD_VISIBILITY.
+ * The display name, role and topics are always public, so they are not listed.
+ */
+export const FIELD_VISIBILITY = {
+  PUBLIC: "PUBLIC", // every signed-in member
+  CONNECTIONS: "CONNECTIONS", // only members they have an accepted offer with
+  PRIVATE: "PRIVATE", // only the member (and the EH team)
+};
+
+export const VISIBILITY_OPTIONS = [
+  { value: FIELD_VISIBILITY.PUBLIC, label: "Everyone" },
+  { value: FIELD_VISIBILITY.CONNECTIONS, label: "Accepted only" },
+  { value: FIELD_VISIBILITY.PRIVATE, label: "Only me" },
+];
+
+/**
+ * The fields a member controls, with the default used until they save their
+ * own choice — taken from their privacy option (A hides everything personal).
+ */
+export const PRIVACY_FIELDS = [
+  { key: "FULL_NAME", label: "Full name", defaults: { A: "PRIVATE", B: "CONNECTIONS" } },
+  { key: "PHOTO", label: "Photo", defaults: { A: "PRIVATE", B: "PUBLIC" } },
+  { key: "LOCATION", label: "City and country", defaults: { A: "PRIVATE", B: "PUBLIC" } },
+  { key: "ABOUT", label: "About me", defaults: { A: "PUBLIC", B: "PUBLIC" } },
+  { key: "EMAIL", label: "Email", defaults: { A: "PRIVATE", B: "CONNECTIONS" } },
+  { key: "DOB", label: "Date of birth", defaults: { A: "PRIVATE", B: "PRIVATE" } },
 ];
 
 /** The three sign-in modes offered on the login screen. */

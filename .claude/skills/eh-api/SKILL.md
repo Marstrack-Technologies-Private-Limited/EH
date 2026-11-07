@@ -509,3 +509,22 @@ when the values land.
   yet, so the Rate button stays locked until one exists.
 - Probe rows left on dev: two 1905 responses (seek 7, offerer 2; txn 0 and 1) and two 1907
   ratings (offerer 2 ← seeker 9: 5★ with null request id, 4★ on request 7). No delete SP exists.
+
+### Per-field privacy — view 1908 / SP 1909 (added 2026-10-31)
+
+| Object | ID | Type | Status |
+|---|---|---|---|
+| View user privacy | 1908 | view | ✅ 200, empty — filters `OM_USER_ID`, `OM_USER_TYPE`, `OM_USER_FIELD`, `OM_USER_FIELD_VISIBILITY` all accepted |
+| Save privacy | 1909 | sp | ✅ 201 `Document Saved` — bare 4 params, **no status keys**; upserts per (user, type, field) |
+
+```jsonc
+// 1909 — OM_USER_TYPE = SEEKER / OFFERER (the member's own type)
+{"OM_USER_ID":9,"OM_USER_TYPE":"SEEKER","OM_USER_FIELD":"LOCATION","OM_USER_FIELD_VISIBILITY":"PUBLIC"}
+```
+
+- Fields (app-defined): `FULL_NAME`, `PHOTO`, `LOCATION`, `ABOUT`, `EMAIL`, `DOB`.
+  Values: `PUBLIC` / `CONNECTIONS` (accepted offer between the two) / `PRIVATE`.
+  Defaults per privacy option A/B in `PRIVACY_FIELDS` (config.js).
+- `saveFieldVisibility` reads 1908 first and writes only changed fields.
+- Verified 2026-10-31 on user 9 (LOCATION = PUBLIC, same as the B default):
+  saved twice, 1908 still shows one row — 1909 updates, it does not duplicate.
