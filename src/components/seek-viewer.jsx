@@ -115,6 +115,9 @@ export function SeekViewerDialog({
   categoryName,
   open,
   onOpenChange,
+  // Optional footer pinned under the scrolling body — the offerer's
+  // "would you like to help?" box lives here (client, 2026-11-09).
+  children,
 }) {
   if (!seek) return null;
   return (
@@ -128,12 +131,13 @@ export function SeekViewerDialog({
         attachments={attachments}
         seeker={seeker}
         categoryName={categoryName}
+        footer={children}
       />
     </Dialog>
   );
 }
 
-function SeekViewerBody({ seek, detail, attachments, seeker, categoryName }) {
+function SeekViewerBody({ seek, detail, attachments, seeker, categoryName, footer }) {
   const [activeIndex, setActiveIndex] = useState(0);
 
   const active = attachments[Math.min(activeIndex, attachments.length - 1)];
@@ -147,7 +151,7 @@ function SeekViewerBody({ seek, detail, attachments, seeker, categoryName }) {
       // Sizes to its content but never past the viewport, and the body scrolls
       // inside. Stable because the preview box below is a fixed height — the
       // dialog no longer resizes when a probe resolves or files are switched.
-      <DialogContent className="flex max-h-[88vh] max-w-4xl flex-col gap-3 overflow-hidden">
+      <DialogContent className="flex max-h-[88vh] w-[calc(100%-2rem)] max-w-4xl flex-col gap-3 overflow-hidden">
         <DialogHeader className="shrink-0">
           <DialogTitle className="flex flex-wrap items-center gap-2 pr-8">
             <span className="font-mono text-sm">#{seek.id}</span>
@@ -261,6 +265,8 @@ function SeekViewerBody({ seek, detail, attachments, seeker, categoryName }) {
             )}
           </section>
         </div>
+
+        {footer && <div className="shrink-0 border-t pt-3">{footer}</div>}
       </DialogContent>
   );
 }

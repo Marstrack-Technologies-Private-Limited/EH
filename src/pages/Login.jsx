@@ -85,13 +85,15 @@ export default function Login() {
           </div>
           <span className="text-xl font-extrabold tracking-tight">EH</span>
         </div>
-        <div className="relative max-w-md space-y-4">
-          <h1 className="text-4xl font-extrabold leading-tight">
-            Where seekers meet the people who can help.
+        {/* Wording from the client, 2026-11-09. */}
+        <div className="relative max-w-lg space-y-5">
+          <h1 className="text-4xl font-extrabold leading-tight text-balance xl:text-5xl">
+            Because the best guidance comes from someone who's been there.
           </h1>
-          <p className="text-sidebar-foreground/70">
-            EH matches you with peers by topic, proficiency and location — then
-            lets you chat one-on-one in real time.
+          <p className="text-base text-sidebar-foreground/70 xl:text-lg">
+            EH matches individuals facing challenges with people who have experienced
+            similar journeys or have relevant expertise. Connect directly, exchange
+            insights, and find the guidance you need to take your next step.
           </p>
         </div>
         <p className="relative text-xs text-sidebar-foreground/40">
@@ -118,9 +120,7 @@ export default function Login() {
             <span className="text-lg font-extrabold tracking-tight">EH</span>
           </div>
           <p className="max-w-[18rem] text-center text-[13px] italic text-sidebar-foreground/60">
-            “Where seekers meet the people,
-            <br />
-            who can help.”
+            “Because the best guidance comes from someone who's been there.”
           </p>
         </div>
 

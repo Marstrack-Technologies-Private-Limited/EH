@@ -74,6 +74,8 @@ function formatTime(value) {
 
 const topicsOf = (detailText) => parseSeekDetail(detailText).topics;
 
+const STATUS_FILTERS = ["new", "waiting", "accepted", "declined"];
+
 /** Why this seek reached this offerer — see `matchSeekToOfferer`. */
 function matchLabel(match) {
   if (match?.reason === "direct") return "Sent to you";
@@ -106,19 +108,22 @@ export default function Requests() {
   // Filters (client, 2026-10-30). "all" = no filter on that field.
   const [sort, setSort] = useState("newest");
   const [categoryFilter, setCategoryFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
+  // ?seek=<id> — opened from a seeker's profile to jump to one request.
+  // ?status=<filter> — opened from a dashboard track-record tile.
+  const [params, setParams] = useSearchParams();
+  const [statusFilter, setStatusFilter] = useState(() =>
+    STATUS_FILTERS.includes(params.get("status")) ? params.get("status") : "all",
+  );
   // Mobile: the filters live in a popup so they don't fill half the screen.
   const [filtersOpen, setFiltersOpen] = useState(false);
-  // ?seek=<id> — opened from a seeker's profile to jump to one request.
-  const [params, setParams] = useSearchParams();
   const focusId = Number(params.get("seek")) || null;
   const clearFocus = () => {
     const next = new URLSearchParams(params);
     next.delete("seek");
     setParams(next, { replace: true });
   };
-  const [openId, setOpenId] = useState(null);
-  const [viewingId, setViewingId] = useState(null);
+  // Arriving on ?seek=<id> opens that request's window straight away.
+  const [viewingId, setViewingId] = useState(focusId);
   const [replies, setReplies] = useState({});
   const [sendingId, setSendingId] = useState(null);
   const responses = useOffererResponseIndex({ offererId: regNo, enabled: hasId(regNo) });
@@ -196,11 +201,9 @@ export default function Requests() {
   const reloadResponses = responses.reload;
   const sendResponse = useCallback(
     async (seek) => {
-      const text = (replies[seek.id] || "").trim();
-      if (!text) {
-        toast.error("Offer incomplete", { description: "Write a message with your offer." });
-        return;
-      }
+      // The details are optional (client, 2026-11-09), but the save needs a
+      // message, so a blank box sends this plain line.
+      const text = (replies[seek.id] || "").trim() || "I would like to help you with this.";
       if (
         !window.confirm(
           `Send your offer to help with this request?\n\n"${text.slice(0, 200)}${text.length > 200 ? "…" : ""}"\n\n` +
@@ -214,7 +217,7 @@ export default function Requests() {
       try {
         await sendOffer({ seekId: seek.id, offererId: regNo, narration: text });
         setReplies((prev) => ({ ...prev, [seek.id]: "" }));
-        setOpenId(null);
+        setViewingId(null);
         toast.success("Offer sent", {
           description: "The seeker has been emailed. You'll see here when they answer.",
         });
@@ -229,6 +232,8 @@ export default function Requests() {
     },
     [replies, regNo, reloadResponses],
   );
+
+  const viewing = requests.data.find((s) => s.id === viewingId) || null;
 
   if (!hasId(regNo)) {
     return (
@@ -391,7 +396,6 @@ export default function Requests() {
             const seeker = seekerById.get(s.seekerId);
             const topics = topicsOf(requests.details.get(s.id));
             const atts = attachments.index.get(s.id) || [];
-            const isOpen = openId === s.id;
 
             return (
               <li key={s.id} className="rounded-lg border bg-card p-3">
@@ -520,71 +524,24 @@ export default function Requests() {
                     );
                   })()}
 
-                {isOpen && !myResponse(s.id) ? (
-                  <div className="mt-2 space-y-1.5">
-                    <Label htmlFor={`reply-${s.id}`} className="text-[10px] uppercase tracking-wide text-muted-foreground/70">
-                      Your offer
-                    </Label>
-                    <Textarea
-                      id={`reply-${s.id}`}
-                      rows={4}
-                      maxLength={1000}
-                      className="text-base md:text-sm"
-                      value={replies[s.id] || ""}
-                      onChange={(e) =>
-                        setReplies((prev) => ({ ...prev, [s.id]: e.target.value }))
-                      }
-                      placeholder="How can you help? When are you free to talk?"
-                    />
-                    <div className="flex gap-1.5">
-                      <Button
-                        size="sm"
-                        className="h-11 md:h-8"
-                        disabled={sendingId === s.id}
-                        onClick={() => sendResponse(s)}
-                      >
-                        <Send className="size-3.5" />{" "}
-                        {sendingId === s.id ? "Sending…" : "Send offer"}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-11 md:h-8"
-                        onClick={() => setOpenId(null)}
-                      >
-                        Cancel
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  // Labelled actions — a bare eye icon left offerers guessing
-                  // what it opened (client, 2026-10-27).
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {/* One offer per request — no "respond again". */}
-                    {!myResponse(s.id) && (
-                      <Button
-                        size="sm"
-                        className="h-11 md:h-8"
-                        onClick={() => setOpenId(s.id)}
-                      >
-                        <Send className="size-3.5" /> Offer to help
-                      </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-11 md:h-8"
-                      onClick={() => setViewingId(s.id)}
-                    >
-                      <Eye className="size-3.5" /> View request
-                    </Button>
-                    <Button size="sm" variant="outline" className="h-11 md:h-8" asChild>
-                      <Link to={`/member/${s.seekerId}`}>
-                        <UserRound className="size-3.5" /> Seeker profile
-                      </Link>
-                    </Button>
-                  </div>
-                )}
+                {/* Two actions only (client, 2026-11-09). The decision to help
+                    is made inside the View request window, so there is no
+                    separate "Offer to help" button on the card. */}
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <Button
+                    size="sm"
+                    variant={myResponse(s.id) ? "outline" : "default"}
+                    className="h-11 md:h-8"
+                    onClick={() => setViewingId(s.id)}
+                  >
+                    <Eye className="size-3.5" /> View request
+                  </Button>
+                  <Button size="sm" variant="outline" className="h-11 md:h-8" asChild>
+                    <Link to={`/member/${s.seekerId}`}>
+                      <UserRound className="size-3.5" /> Seeker profile
+                    </Link>
+                  </Button>
+                </div>
               </li>
             );
           })}
@@ -595,8 +552,8 @@ export default function Requests() {
         <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <p className="text-[11px] text-muted-foreground">
           You see a request only if it asks for a service you offer, covers a whole
-          category you serve, or was sent to you. When you send an offer, the seeker is
-          emailed and can accept or decline it.
+          category you serve, or was sent to you. Open View request to decide whether to
+          help. When you offer, the seeker is emailed and can accept or decline it.
         </p>
       </div>
 
@@ -666,7 +623,53 @@ export default function Requests() {
         )}
         open={viewingId !== null}
         onOpenChange={(open) => !open && setViewingId(null)}
-      />
+      >
+        {viewing &&
+          (myResponse(viewing.id) ? (
+            <p className="text-xs text-muted-foreground">
+              {myResponse(viewing.id).decision === RESPONSE_DECISION.ACCEPT
+                ? "The seeker accepted your offer to help."
+                : myResponse(viewing.id).decision === RESPONSE_DECISION.REJECT
+                  ? "The seeker declined your offer to help."
+                  : "You offered to help. Waiting for the seeker to answer."}
+            </p>
+          ) : (
+            <div className="space-y-2">
+              <Label htmlFor="offer-details" className="text-sm font-semibold">
+                Would you like to help with this request?
+              </Label>
+              <Textarea
+                id="offer-details"
+                rows={3}
+                maxLength={1000}
+                className="text-base md:text-sm"
+                value={replies[viewing.id] || ""}
+                onChange={(e) =>
+                  setReplies((prev) => ({ ...prev, [viewing.id]: e.target.value }))
+                }
+                placeholder="Add some details if you'd like (optional): how you can help, when you're free to talk…"
+              />
+              <div className="flex flex-wrap justify-end gap-1.5">
+                <Button
+                  variant="ghost"
+                  className="h-11 md:h-9"
+                  disabled={sendingId === viewing.id}
+                  onClick={() => setViewingId(null)}
+                >
+                  Not now
+                </Button>
+                <Button
+                  className="h-11 md:h-9"
+                  disabled={sendingId === viewing.id}
+                  onClick={() => sendResponse(viewing)}
+                >
+                  <Send className="size-3.5" />
+                  {sendingId === viewing.id ? "Sending…" : "Yes, I'll help"}
+                </Button>
+              </div>
+            </div>
+          ))}
+      </SeekViewerDialog>
     </PageContainer>
   );
 }

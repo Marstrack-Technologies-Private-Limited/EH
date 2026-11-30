@@ -39,14 +39,14 @@ const STEPS = ["Your details", "Specializations"];
 const ROLES = [
   {
     value: "seeker",
-    title: "I'm a Seeker",
-    desc: "I'm looking for people who can help me solve a problem.",
+    title: "I am a Seeker",
+    desc: "Looking to solicit guidance for challenges I am facing",
     icon: Search,
   },
   {
     value: "offerer",
-    title: "I'm an Offerer",
-    desc: "I want to offer my expertise and help others.",
+    title: "I am an Offerer",
+    desc: "Wanting to guide someone through a challenge they're facing",
     icon: Sparkles,
   },
 ];

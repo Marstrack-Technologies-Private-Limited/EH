@@ -74,7 +74,9 @@ export function useAuth() {
 
       const { user: apiUser } = action.payload;
       const localUser = {
-        id: `api_${apiUser.email || apiUser.userCode}`,
+        // The role is part of the id: an account that may sign in as either
+        // seeker or offerer must not share one local record across both.
+        id: `api_${apiUser.role}_${apiUser.email || apiUser.userCode}`,
         name: apiUser.userCode || apiUser.email,
         email: apiUser.email,
         regNo: apiUser.regNo ?? null,

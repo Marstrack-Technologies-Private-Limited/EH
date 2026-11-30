@@ -53,7 +53,8 @@ export function AcceptedWork({ offererId }) {
     <Card>
       <CardHeader className="pb-2">
         <CardTitle className="flex items-center gap-2 text-base">
-          <Briefcase className="size-4 text-primary" /> Accepted work
+          {/* Wording on trial (client, 2026-11-09) — was "Accepted work". */}
+          <Briefcase className="size-4 text-primary" /> Seekers I am guiding
           {accepted.length > 0 && (
             <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">
               {accepted.length}
@@ -66,7 +67,7 @@ export function AcceptedWork({ offererId }) {
           <div className="shimmer h-12 rounded-lg" />
         ) : accepted.length === 0 ? (
           <p className="text-xs text-muted-foreground">
-            When a seeker accepts your offer, the request shows up here.
+            When a seeker accepts your offer, they show up here.
           </p>
         ) : (
           accepted.map((r) => {

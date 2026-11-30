@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { getMemberActivity } from "@/api/p2p.js";
 import { hasId, cn } from "@/lib/utils.js";
 
@@ -11,7 +12,7 @@ import { hasId, cn } from "@/lib/utils.js";
  *
  * Shown on their public profile, their own profile and their dashboard.
  */
-export function MemberActivity({ regNo, type, className }) {
+export function MemberActivity({ regNo, type, className, linked = false }) {
   const [activity, setActivity] = useState(null);
   const [loading, setLoading] = useState(false);
 
@@ -29,35 +30,54 @@ export function MemberActivity({ regNo, type, className }) {
   }, [regNo, type]);
 
   const isOfferer = String(type).toUpperCase() === "OFFERER";
+  // The third entry is where the tile goes when `linked` (the member's own
+  // dashboard only — on someone else's profile the numbers are just numbers).
   const tiles = isOfferer
     ? [
-        ["Offers accepted", activity?.accepted],
-        ["Ratings received", activity?.ratingsReceived],
+        ["Offers accepted", activity?.accepted, "/requests?status=accepted"],
+        ["Ratings received", activity?.ratingsReceived, "/reviews"],
         [
           "Average stars",
           activity?.averageStars != null ? activity.averageStars.toFixed(1) : activity ? "—" : null,
+          "/reviews",
         ],
       ]
     : [
-        ["Requests posted", activity?.raised],
-        ["Offers accepted", activity?.accepted],
-        ["Ratings given", activity?.ratingsGiven],
+        ["Requests posted", activity?.raised, "/seek-assistance?tab=list"],
+        ["Offers accepted", activity?.accepted, "/seek-assistance?tab=list"],
+        ["Ratings given", activity?.ratingsGiven, "/profile"],
       ];
 
   if (!loading && !activity) return null;
 
   return (
     <dl className={cn("grid w-full grid-cols-3 gap-1.5", className)}>
-      {tiles.map(([label, value]) => (
-        <div key={label} className="rounded-lg bg-muted/60 px-1 py-2 text-center">
-          {loading ? (
-            <div className="shimmer mx-auto h-5 w-6 rounded" />
-          ) : (
-            <dd className="text-base font-bold">{value ?? 0}</dd>
-          )}
-          <dt className="text-[10px] leading-tight text-muted-foreground">{label}</dt>
-        </div>
-      ))}
+      {tiles.map(([label, value, to]) => {
+        const body = (
+          <>
+            {loading ? (
+              <div className="shimmer mx-auto h-5 w-6 rounded" />
+            ) : (
+              <dd className="text-base font-bold">{value ?? 0}</dd>
+            )}
+            <dt className="text-[10px] leading-tight text-muted-foreground">{label}</dt>
+          </>
+        );
+        const tile = "rounded-lg bg-muted/60 px-1 py-2 text-center";
+        return linked ? (
+          <Link
+            key={label}
+            to={to}
+            className={cn(tile, "min-h-11 transition-colors hover:bg-primary/10")}
+          >
+            {body}
+          </Link>
+        ) : (
+          <div key={label} className={tile}>
+            {body}
+          </div>
+        );
+      })}
     </dl>
   );
 }

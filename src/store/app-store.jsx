@@ -16,14 +16,50 @@ function seed() {
   };
 }
 
+/**
+ * Who is signed in is kept PER TAB (sessionStorage), on top of the shared copy.
+ *
+ * localStorage is one bucket for every tab, so signing in as a seeker in a
+ * second tab used to overwrite the offerer signed in on the first: the next
+ * full page load there (refresh, a link opened in a new tab) came back as the
+ * seeker (client, 2026-11-09). The tab's own copy now wins; the shared one is
+ * only the starting point for a brand-new tab.
+ */
+const TAB_USER_KEY = "eh_tab_user_v1";
+
+function readTabUser() {
+  try {
+    const raw = sessionStorage.getItem(TAB_USER_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Put this tab's own sign-in back on top of the shared state. */
+function withTabUser(state) {
+  const tab = readTabUser();
+  if (!tab) return state;
+  if (!tab.user) return { ...state, currentUserId: null };
+  // Another tab may have saved the shared list without this user in it.
+  const known = state.users.some((u) => u.id === tab.user.id);
+  return {
+    ...state,
+    users: known
+      ? state.users.map((u) => (u.id === tab.user.id ? tab.user : u))
+      : [...state.users, tab.user],
+    currentUserId: tab.user.id,
+  };
+}
+
 function load() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return seed();
+    if (!raw) return withTabUser(seed());
     const parsed = JSON.parse(raw);
     // shallow validation
-    if (!parsed.users || !parsed.categories) return seed();
-    return parsed;
+    if (!parsed.users || !parsed.categories) return withTabUser(seed());
+    return withTabUser(parsed);
   } catch {
     return seed();
   }
@@ -138,6 +174,12 @@ export function AppProvider({ children }) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
       /* ignore quota errors */
+    }
+    try {
+      const user = state.users.find((u) => u.id === state.currentUserId) || null;
+      sessionStorage.setItem(TAB_USER_KEY, JSON.stringify({ user }));
+    } catch {
+      /* ignore quota / private-mode errors */
     }
   }, [state]);
 

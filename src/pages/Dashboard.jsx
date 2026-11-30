@@ -1,4 +1,11 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select.jsx";
 import { Link } from "react-router-dom";
 import {
   Sparkles,
@@ -260,7 +267,7 @@ function SeekerDashboard() {
         <p className="mb-1.5 text-[10px] uppercase tracking-wide text-muted-foreground/70">
           Your track record
         </p>
-        <MemberActivity regNo={matches.regNo} type="SEEKER" />
+        <MemberActivity regNo={matches.regNo} type="SEEKER" linked />
       </section>
 
       <div className="space-y-2">
@@ -351,6 +358,14 @@ function SeekerDashboard() {
 /* ---------------- Offerer ---------------- */
 
 const topicsOf = (detailText) => parseSeekDetail(detailText).topics;
+/** The topics on a request as a list — the detail line holds them comma-separated. */
+const topicList = (detailText) =>
+  String(topicsOf(detailText) || "")
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean);
+/** Case- and space-insensitive, like the matching rule (live data has double spaces). */
+const topicKey = (name) => name.toLowerCase().replace(/\s+/g, " ");
 
 /**
  * The offerer's dashboard shows the open requests they are matched to — the
@@ -375,9 +390,36 @@ function OffererDashboard() {
   const categoryName = (id) =>
     requests.categories.find((c) => c.categoryId === id)?.categoryName || `Category ${id}`;
 
+  // Filters (client, 2026-11-09): only seekers in one category and/or topic.
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [topicFilter, setTopicFilter] = useState("all");
+
+  /** Topics named on the open requests, narrowed to the chosen category. */
+  const topicOptions = useMemo(() => {
+    const byKey = new Map();
+    for (const s of requests.data) {
+      if (categoryFilter !== "all" && s.categoryId !== Number(categoryFilter)) continue;
+      for (const name of topicList(requests.details.get(s.id))) {
+        if (!byKey.has(topicKey(name))) byKey.set(topicKey(name), name);
+      }
+    }
+    return [...byKey.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [requests.data, requests.details, categoryFilter]);
+
+  const filtered = useMemo(
+    () =>
+      requests.data.filter((s) => {
+        if (categoryFilter !== "all" && s.categoryId !== Number(categoryFilter)) return false;
+        if (topicFilter === "all") return true;
+        return topicList(requests.details.get(s.id)).some((n) => topicKey(n) === topicFilter);
+      }),
+    [requests.data, requests.details, categoryFilter, topicFilter],
+  );
+  const filtersOn = categoryFilter !== "all" || topicFilter !== "all";
+
   const rows = useMemo(
-    () => [...requests.data].sort((a, b) => b.id - a.id).slice(0, 8),
-    [requests.data],
+    () => [...filtered].sort((a, b) => b.id - a.id).slice(0, 8),
+    [filtered],
   );
 
   const loading = requests.loading || seekers.loading;
@@ -405,15 +447,15 @@ function OffererDashboard() {
         <p className="mb-1.5 text-[10px] uppercase tracking-wide text-muted-foreground/70">
           Your track record
         </p>
-        <MemberActivity regNo={regNo} type="OFFERER" />
+        <MemberActivity regNo={regNo} type="OFFERER" linked />
       </section>
 
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold md:text-base">Seekers looking for help</h2>
           <div className="flex items-center gap-1">
-            {requests.data.length > rows.length && (
-              <Button variant="ghost" size="sm" className="h-8 text-xs" asChild>
+            {(requests.data.length > rows.length || filtersOn) && requests.data.length > 0 && (
+              <Button variant="ghost" size="sm" className="h-11 text-xs md:h-8" asChild>
                 <Link to="/requests">View all ({requests.data.length})</Link>
               </Button>
             )}
@@ -431,6 +473,61 @@ function OffererDashboard() {
         </div>
 
         <ErrorNote error={error} onRetry={reload} />
+
+        {!loading && !error && requests.data.length > 0 && (
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Select
+              value={categoryFilter}
+              onValueChange={(v) => {
+                setCategoryFilter(v);
+                // The topic list depends on the category, so start it over.
+                setTopicFilter("all");
+              }}
+            >
+              <SelectTrigger className="h-11 w-full md:h-9" aria-label="Category">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All categories</SelectItem>
+                {requests.categories.map((c) => (
+                  <SelectItem key={c.categoryId} value={String(c.categoryId)}>
+                    {c.categoryName}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={topicFilter} onValueChange={setTopicFilter}>
+              <SelectTrigger className="h-11 w-full md:h-9" aria-label="Topic">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All topics</SelectItem>
+                {topicOptions.map(([key, name]) => (
+                  <SelectItem key={key} value={key}>
+                    {name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
+        {!loading && !error && filtersOn && rows.length === 0 && (
+          <div className="rounded-lg border p-4 text-center text-xs text-muted-foreground">
+            <p>No seeker is asking for that right now.</p>
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-2 h-11 md:h-8"
+              onClick={() => {
+                setCategoryFilter("all");
+                setTopicFilter("all");
+              }}
+            >
+              Clear filters
+            </Button>
+          </div>
+        )}
 
         {loading &&
           !error &&
@@ -451,7 +548,7 @@ function OffererDashboard() {
           </p>
         )}
 
-        {!loading && !error && (requests.categoryIds.length > 0 || requests.data.length > 0) && rows.length === 0 && (
+        {!loading && !error && !filtersOn && (requests.categoryIds.length > 0 || requests.data.length > 0) && rows.length === 0 && (
           <p className="rounded-lg border p-4 text-center text-xs text-muted-foreground">
             No seekers need help in your categories right now.
           </p>

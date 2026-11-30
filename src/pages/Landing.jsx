@@ -15,6 +15,7 @@ import {
   LogOut,
   ArrowRight,
   AlertTriangle,
+  Check,
 } from "lucide-react";
 import { Button } from "@/components/ui/button.jsx";
 import { VisibilityChart } from "@/components/visibility-chart.jsx";
@@ -30,11 +31,40 @@ import { useAuth } from "@/hooks/use-auth.js";
 
 const SECTIONS = [
   { id: "what", label: "What EH is" },
+  { id: "roles", label: "Seeker and Offerer" },
   { id: "modes", label: "Sign-in modes" },
   { id: "privacy", label: "Your information" },
   { id: "rules", label: "Sharing rules" },
   { id: "safety", label: "If you feel unsafe" },
   { id: "disclaimer", label: "Disclaimer" },
+];
+
+// What each role is and gets out of EH — wording from the client, 2026-11-09.
+const ROLES = [
+  {
+    icon: Search,
+    title: "The Seeker",
+    tone: "text-[var(--seeker)]",
+    body: "Someone facing a challenge and is looking for guidance, perspective, or support from someone who has been through a similar experience.",
+    steps: [
+      "Share the challenge you're facing.",
+      "Connect with someone who understands and been through a similar challenge.",
+      "Gain insights and practical guidance from your connection.",
+      "Take steps toward a better outcome.",
+    ],
+  },
+  {
+    icon: Sparkles,
+    title: "The Offerer",
+    tone: "text-[var(--offerer)]",
+    body: "Someone willing to share their knowledge, experiences, and lessons learned to guide another person navigate a similar challenge.",
+    steps: [
+      "Share your experiences and expertise.",
+      "Connect with someone seeking guidance.",
+      "Offer perspective, encouragement, and direction.",
+      "Make a meaningful difference in someone's journey.",
+    ],
+  },
 ];
 
 const MODES = [
@@ -178,13 +208,16 @@ export default function Landing() {
       <main className="mx-auto w-full max-w-5xl space-y-12 px-4 py-8 md:space-y-16 md:px-6 md:py-12">
         {/* intro */}
         <div id="what" className="scroll-mt-20 space-y-4">
-          <h1 className="max-w-[20ch] text-3xl font-extrabold leading-tight tracking-tight text-balance md:text-5xl">
-            Get help from people who've solved it before.
+          <h1 className="max-w-[22ch] text-3xl font-extrabold leading-tight tracking-tight text-balance md:text-5xl">
+            You don't have to navigate life's challenges alone.
           </h1>
-          <p className="max-w-[60ch] text-base text-muted-foreground md:text-lg">
-            EH is a peer-to-peer help platform. Seekers ask for help with a problem, and
-            offerers who know that subject reply. Your email and contact details are never
-            shown to other members.
+          <p className="max-w-[65ch] text-base text-muted-foreground md:text-lg">
+            EH connects you with real people who have been where you are, faced similar
+            challenges, and found a way forward. Through meaningful one-on-one
+            connections, EH turns shared experiences, knowledge, and guidance into a
+            powerful source of support for you. Whether you're seeking guidance or ready
+            to guide someone else through their challenges, one connection could make all
+            the difference.
           </p>
           {!isAuthenticated && (
             <div className="flex flex-wrap gap-2 pt-1">
@@ -212,6 +245,27 @@ export default function Landing() {
             ))}
           </nav>
         </div>
+
+        <Section
+          id="roles"
+          title="The Seeker and the Offerer"
+          intro="Everyone on EH takes one of two roles. Here is what each one does and what you get out of it."
+        >
+          <div className="grid gap-3 md:grid-cols-2">
+            {ROLES.map((r) => (
+              <InfoCard key={r.title} icon={r.icon} title={r.title} body={r.body} tone={`size-5 ${r.tone}`}>
+                <ul className="mt-1 grid gap-2 border-t pt-3">
+                  {r.steps.map((s) => (
+                    <li key={s} className="flex gap-2 text-sm">
+                      <Check className={`mt-0.5 size-4 shrink-0 ${r.tone}`} aria-hidden="true" />
+                      <span>{s}</span>
+                    </li>
+                  ))}
+                </ul>
+              </InfoCard>
+            ))}
+          </div>
+        </Section>
 
         <Section
           id="modes"
