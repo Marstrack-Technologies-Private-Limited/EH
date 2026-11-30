@@ -19,6 +19,8 @@ import Reviews from "@/pages/Reviews.jsx";
 import Admin from "@/pages/Admin.jsx";
 import NotFound from "@/pages/NotFound.jsx";
 import Landing from "@/pages/Landing.jsx";
+import InsightsPage from "@/pages/InsightsPage.jsx";
+import FleetChatWidget from "@/components/fleet-chat-widget.jsx";
 import { useAuth } from "@/hooks/use-auth.js";
 
 /**
@@ -53,6 +55,8 @@ export default function App() {
           {/* Public: landing for signed-out visitors, dashboard for members. */}
           <Route path="/" element={<Home />} />
           <Route path="/how-it-works" element={<Landing />} />
+          {/* Fleet insights chat — standalone, uses its own read-only tokens. */}
+          <Route path="/insights" element={<InsightsPage />} />
 
           <Route element={<AppLayout />}>
             <Route path="/dashboard" element={<Dashboard />} />
@@ -74,6 +78,8 @@ export default function App() {
 
           <Route path="*" element={<NotFound />} />
         </Routes>
+        {/* Floating fleet assistant on every screen (hidden on /insights itself). */}
+        <FleetChatWidget />
       </BrowserRouter>
       <Toaster richColors position="top-center" />
     </AppProvider>
