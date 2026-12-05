@@ -6,7 +6,6 @@ import {
   Pencil,
   Layers,
   Tag,
-  Briefcase,
   Users,
   RefreshCw,
   Search,
@@ -38,10 +37,9 @@ import {
 } from "@/components/ui/select.jsx";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs.jsx";
 import { useAuth } from "@/hooks/use-auth.js";
-import { useCategories, useServices, useTopics, useUsers } from "@/hooks/use-p2p.js";
+import { useCategories, useTopics, useUsers } from "@/hooks/use-p2p.js";
 import {
   saveCategory,
-  saveService,
   saveTopic,
   saveUser,
   getUserByRegNo,
@@ -81,7 +79,7 @@ function useViewMode() {
   return [view, update];
 }
 
-const TABS = ["categories", "topics", "services", "members"];
+const TABS = ["categories", "topics", "members"];
 
 export default function Admin() {
   const { user, apiUser, isApiAuthenticated } = useAuth();
@@ -95,6 +93,12 @@ export default function Admin() {
     ? params.get("type")
     : "";
   const [view, setView] = useViewMode();
+  // A category opens the Topics tab already narrowed to it (client, 2026-12-06).
+  const [topicCategoryId, setTopicCategoryId] = useState(0);
+  const openCategory = useCallback((id) => {
+    setTopicCategoryId(id);
+    setTab("topics");
+  }, []);
 
   if (!user || user.role !== "admin") return <Navigate to="/dashboard" replace />;
 
@@ -124,9 +128,6 @@ export default function Admin() {
             <TabsTrigger value="topics" className="text-xs md:text-sm">
               <Tag className="size-3.5" /> Topics
             </TabsTrigger>
-            <TabsTrigger value="services" className="text-xs md:text-sm">
-              <Briefcase className="size-3.5" /> Services
-            </TabsTrigger>
             <TabsTrigger value="members" className="text-xs md:text-sm">
               <Users className="size-3.5" /> Members
             </TabsTrigger>
@@ -134,13 +135,21 @@ export default function Admin() {
         </div>
 
         <TabsContent value="categories">
-          <CategoriesTab createdBy={createdBy} view={view} onView={setView} />
+          <CategoriesTab
+            createdBy={createdBy}
+            view={view}
+            onView={setView}
+            onOpenCategory={openCategory}
+          />
         </TabsContent>
         <TabsContent value="topics">
-          <TopicsTab createdBy={createdBy} view={view} onView={setView} />
-        </TabsContent>
-        <TabsContent value="services">
-          <ServicesTab createdBy={createdBy} view={view} onView={setView} />
+          <TopicsTab
+            createdBy={createdBy}
+            view={view}
+            onView={setView}
+            categoryId={topicCategoryId}
+            onCategoryId={setTopicCategoryId}
+          />
         </TabsContent>
         <TabsContent value="members">
           <MembersTab view={view} onView={setView} initialType={memberType} />
@@ -441,15 +450,26 @@ function StatusPill({ active, className }) {
  * Compact row. Status and the edit action sit absolutely in the right gutter so
  * the text column keeps one rhythm on phone and desktop alike.
  */
-function Row({ title, fields, active, badge, onView, onEdit }) {
+function Row({ title, fields, active, badge, onView, onEdit, onOpen, openHint }) {
   return (
     // Flex rather than an absolutely-positioned right gutter: the status and
     // edit controls can never sit on top of wrapped sub-value pills.
     <div className="flex items-center gap-2 rounded-lg border bg-card px-3 py-2.5 md:py-3">
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold leading-tight md:text-[15px]">
-          {title}
-        </p>
+        {onOpen ? (
+          <button
+            type="button"
+            onClick={onOpen}
+            title={openHint}
+            className="block max-w-full cursor-pointer truncate text-left text-sm font-semibold leading-tight text-primary hover:underline md:text-[15px]"
+          >
+            {title}
+          </button>
+        ) : (
+          <p className="truncate text-sm font-semibold leading-tight md:text-[15px]">
+            {title}
+          </p>
+        )}
         {fields?.length > 0 && (
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] leading-none md:text-[11px]">
             {fields}
@@ -645,7 +665,7 @@ function toastSaved(noun, result, isEdit) {
 
 /* -------------------------------------------------------------- categories */
 
-function CategoriesTab({ createdBy, view, onView }) {
+function CategoriesTab({ createdBy, view, onView, onOpenCategory }) {
   // Default ordering: by ID.
   const [sort, toggleSort] = useSort({
     key: "id",
@@ -682,7 +702,16 @@ function CategoriesTab({ createdBy, view, onView }) {
         label: "Category",
         sortColumn: "OM_CATEGORY_NAME",
         sortValue: (c) => c.name,
-        render: (c) => <span className="font-medium">{c.name}</span>,
+        render: (c) => (
+          <button
+            type="button"
+            onClick={() => onOpenCategory(c.id)}
+            title="See the topics in this category"
+            className="min-h-11 cursor-pointer text-left font-medium text-primary hover:underline md:min-h-0"
+          >
+            {c.name}
+          </button>
+        ),
       },
       {
         key: "by",
@@ -699,7 +728,7 @@ function CategoriesTab({ createdBy, view, onView }) {
         render: (c) => <StatusPill active={c.active} />,
       },
     ],
-    [],
+    [onOpenCategory],
   );
 
   const filtered = data;
@@ -775,6 +804,8 @@ function CategoriesTab({ createdBy, view, onView }) {
           <Row
             key={c.id}
             title={c.name}
+            onOpen={() => onOpenCategory(c.id)}
+            openHint="See the topics in this category"
             active={c.active}
             fields={[
               <Field key="id" label="ID" value={`#${c.id}`} />,
@@ -838,9 +869,8 @@ function CategoriesTab({ createdBy, view, onView }) {
 
 /* ------------------------------------------------------------------ topics */
 
-function TopicsTab({ createdBy, view, onView }) {
+function TopicsTab({ createdBy, view, onView, categoryId, onCategoryId: setCategoryId }) {
   const { data: categories } = useCategories();
-  const [categoryId, setCategoryId] = useState(0);
   const [sort, toggleSort] = useSort({ key: "id", column: "TOPICID", dir: "asc" });
   const [query, setQuery] = useState("");
   const search = useDebounced(query.trim());
@@ -1040,261 +1070,6 @@ function TopicsTab({ createdBy, view, onView }) {
               value={editing.name}
               onChange={(e) => setEditing((s) => ({ ...s, name: e.target.value }))}
               placeholder="e.g. Web Development"
-            />
-          </div>
-          <ActiveField
-            checked={editing.active}
-            onChange={(v) => setEditing((s) => ({ ...s, active: v }))}
-          />
-        </FormDialog>
-      )}
-    </div>
-  );
-}
-
-/* ---------------------------------------------------------------- services */
-
-function ServicesTab({ createdBy, view, onView }) {
-  const { data: categories } = useCategories();
-  const [categoryId, setCategoryId] = useState(0);
-  const [sort, toggleSort] = useSort({ key: "id", column: "OM_SERVICE_ID", dir: "asc" });
-  const [query, setQuery] = useState("");
-  const search = useDebounced(query.trim());
-  const { data, loading, error, reload } = useServices({
-    categoryId: categoryId || undefined,
-    orderBy: sort.column,
-    sortDir: sort.dir,
-    search,
-  });
-  const [editing, setEditing] = useState(null);
-  const [viewing, setViewing] = useState(null);
-  const [busy, setBusy] = useState(false);
-
-  const activeCategory = categories.find((c) => c.id === categoryId);
-
-  const openEdit = useCallback((s) => {
-    setViewing(null);
-    setEditing({
-      id: s.id,
-      name: s.name,
-      description: s.description,
-      categoryId: s.categoryId,
-      active: s.active,
-    });
-  }, []);
-
-  const columns = useMemo(
-    () => [
-      {
-        key: "id",
-        label: "ID",
-        sortColumn: "OM_SERVICE_ID",
-        sortValue: (s) => s.id,
-        render: (s) => `#${s.id}`,
-      },
-      {
-        key: "name",
-        label: "Service",
-        sortColumn: "OM_SERVICE_NAME",
-        sortValue: (s) => s.name,
-        render: (s) => <span className="font-medium">{s.name}</span>,
-      },
-      {
-        key: "cat",
-        label: "Category",
-        sortColumn: "OM_CATEGORY_NAME",
-        sortValue: (s) => s.categoryName,
-        render: (s) => s.categoryName || `#${s.categoryId}`,
-      },
-      {
-        key: "desc",
-        label: "Description",
-        sortColumn: "OM_SERVICE_DESCRIPTION",
-        sortValue: (s) => s.description,
-        render: (s) => s.description || "—",
-      },
-      {
-        key: "status",
-        label: "Status",
-        sortColumn: "OM_SERVICE_ACTIVE",
-        sortValue: (s) => (s.active ? 1 : 0),
-        render: (s) => <StatusPill active={s.active} />,
-      },
-    ],
-    [],
-  );
-
-  const filtered = data;
-
-  const submit = useCallback(async () => {
-    if (!editing.name.trim()) {
-      toast.error("Service name is required.");
-      return;
-    }
-    if (!editing.categoryId) {
-      toast.error("Pick a category for this service.");
-      return;
-    }
-    setBusy(true);
-    try {
-      const res = await saveService({
-        id: editing.id,
-        categoryId: editing.categoryId,
-        name: editing.name.trim(),
-        description: editing.description.trim(),
-        active: editing.active,
-        createdBy,
-      });
-      toastSaved("Service", res, editing.id > 0);
-      setEditing(null);
-      reload();
-    } catch (err) {
-      toast.error(err.message || "Could not save the service.");
-    } finally {
-      setBusy(false);
-    }
-  }, [editing, createdBy, reload]);
-
-  return (
-    <div className="space-y-2">
-      <Toolbar
-        query={query}
-        onQuery={setQuery}
-        placeholder="Search services…"
-        onRefresh={reload}
-        loading={loading}
-        onAdd={() =>
-          setEditing({
-            id: 0,
-            name: "",
-            description: "",
-            categoryId: categoryId || 0,
-            active: true,
-          })
-        }
-        addLabel="Add service"
-      />
-
-      <div className="flex items-end gap-2">
-        <div className="min-w-0 flex-1">
-          <CategoryFilter
-            value={categoryId}
-            onChange={setCategoryId}
-            categories={categories}
-          />
-        </div>
-        <ViewToggle value={view} onChange={onView} />
-      </div>
-
-      {!loading && !error && (
-        <ListCaption
-          shown={filtered.length}
-          total={filtered.length}
-          noun="services"
-          filterNote={activeCategory ? `in ${activeCategory.name}` : "all categories"}
-        />
-      )}
-
-      <ListState
-        loading={loading}
-        error={error}
-        empty={!filtered.length}
-        emptyText={query ? "No services match that search." : "No services yet."}
-        onRetry={reload}
-      />
-
-      {!loading && !error && filtered.length > 0 && view === "table" && (
-        <DataTable
-          columns={columns}
-          rows={filtered}
-          getKey={(s) => s.id}
-          onView={setViewing}
-          onEdit={openEdit}
-          sort={sort}
-          onSort={toggleSort}
-        />
-      )}
-
-      {!loading &&
-        !error &&
-        view === "card" &&
-        filtered.map((s) => (
-          <Row
-            key={s.id}
-            title={s.name}
-            active={s.active}
-            fields={[
-              <Field key="id" label="ID" value={`#${s.id}`} />,
-              <Field
-                key="cat"
-                label="Category"
-                value={s.categoryName || `#${s.categoryId}`}
-              />,
-              <Field key="desc" label="Details" value={s.description} />,
-            ]}
-            onView={() => setViewing(s)}
-            onEdit={() => openEdit(s)}
-          />
-        ))}
-
-      {viewing && (
-        <ViewDialog
-          open
-          onOpenChange={(o) => !o && setViewing(null)}
-          title={viewing.name}
-          onEdit={() => openEdit(viewing)}
-          fields={[
-            { label: "ID", value: `#${viewing.id}` },
-            { label: "Service", value: viewing.name },
-            { label: "Category", value: viewing.categoryName },
-            { label: "Description", value: viewing.description },
-            { label: "Status", value: viewing.active ? "Active" : "Inactive" },
-            { label: "Created by", value: viewing.createdBy },
-            {
-              label: "Created",
-              value: viewing.createdAt ? new Date(viewing.createdAt).toLocaleString() : "",
-            },
-          ]}
-        />
-      )}
-
-      {editing && (
-        <FormDialog
-          open
-          onOpenChange={(o) => !o && setEditing(null)}
-          title={editing.id > 0 ? `Edit service #${editing.id}` : "New service"}
-          onSubmit={submit}
-          busy={busy}
-          submitLabel={editing.id > 0 ? "Save" : "Create"}
-        >
-          <div className="space-y-1">
-            <Label>Category</Label>
-            <CategoryPicker
-              value={editing.categoryId}
-              onChange={(v) => setEditing((s) => ({ ...s, categoryId: v }))}
-              categories={categories}
-            />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="svc-name">Service name</Label>
-            <Input
-              id="svc-name"
-              autoFocus
-              className="h-9"
-              value={editing.name}
-              onChange={(e) => setEditing((s) => ({ ...s, name: e.target.value }))}
-              placeholder="e.g. Code Review"
-            />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="svc-desc">Description</Label>
-            <Textarea
-              id="svc-desc"
-              rows={3}
-              className="min-h-16"
-              value={editing.description}
-              onChange={(e) => setEditing((s) => ({ ...s, description: e.target.value }))}
-              placeholder="What does this service cover?"
             />
           </div>
           <ActiveField

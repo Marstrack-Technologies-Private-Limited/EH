@@ -150,12 +150,7 @@ export default function Profile() {
         </div>
 
         <div className="space-y-4 md:col-span-2">
-          {/* Order (client, 2026-11-07): areas/topics of interest first,
-              reviews last. Backed by views 1703/1704 and SPs 1702/1705. */}
-          {/* The type is passed so a new offerer with nothing picked yet still
-              sets proficiency inside the one "Add interests" flow. */}
-          <InterestsManager userId={regNo} userType={isOfferer ? "OFFERER" : record?.type} />
-
+          {/* About me / What I help with sits at the very top (client, 2026-12-06). */}
           <Card>
             <CardHeader>
               <CardTitle className="text-base">
@@ -172,6 +167,12 @@ export default function Profile() {
               )}
             </CardContent>
           </Card>
+
+          {/* Order (client, 2026-11-07): areas/topics of interest first,
+              reviews last. Backed by views 1703/1704 and SPs 1702/1705. */}
+          {/* The type is passed so a new offerer with nothing picked yet still
+              sets proficiency inside the one "Add interests" flow. */}
+          <InterestsManager userId={regNo} userType={isOfferer ? "OFFERER" : record?.type} />
 
           {isOfferer && hasId(regNo) && <AcceptedWork offererId={regNo} />}
 

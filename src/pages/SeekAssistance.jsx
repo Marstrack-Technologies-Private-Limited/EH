@@ -44,6 +44,7 @@ import {
   SelectValue,
 } from "@/components/ui/select.jsx";
 import { useAuth } from "@/hooks/use-auth.js";
+import { useOffererMatches } from "@/hooks/use-offerer-matches.js";
 import {
   useCategories,
   useMyRegNo,
@@ -172,6 +173,9 @@ export default function SeekAssistance() {
     orderBy: "OM_USER_NAME",
     sortDir: "ASC",
   });
+  // The picker offers matched offerers only — the same rule as Find Offerers,
+  // best match first (client, 2026-12-06). Not the whole member list.
+  const matches = useOffererMatches(user);
   const seeks = useSeeks({ seekerId: regNo });
   const seekDetails = useSeekDetailIndex();
   const seekAttachments = useSeekAttachmentIndex();
@@ -230,6 +234,18 @@ export default function SeekAssistance() {
       cancelled = true;
     };
   }, [offererParam]);
+
+  const offererChoices = useMemo(() => {
+    const list = matches.rows
+      .filter((r) => r.isMatch)
+      .sort((a, b) => b.score - a.score)
+      .map((r) => ({ offerer: r.offerer, score: r.score }));
+    // An offerer picked on Find Offerers, or already on the request being
+    // edited, stays selectable even when they are not a match.
+    if (targetOfferer && !list.some((c) => c.offerer.id === targetOfferer.id))
+      list.unshift({ offerer: targetOfferer, score: null });
+    return list;
+  }, [matches.rows, targetOfferer]);
 
   const chosen = useMemo(() => selectedTopicIds ?? new Set(), [selectedTopicIds]);
 
@@ -879,23 +895,48 @@ export default function SeekAssistance() {
               <Select
                 value={targetOfferer ? String(targetOfferer.id) : ""}
                 onValueChange={(v) =>
-                  setTargetOfferer(offerers.data.find((o) => o.id === Number(v)) || null)
+                  setTargetOfferer(
+                    offererChoices.find((c) => c.offerer.id === Number(v))?.offerer || null,
+                  )
                 }
+                disabled={offererChoices.length === 0}
               >
-                <SelectTrigger>
-                  <SelectValue placeholder="Choose an offerer…" />
+                <SelectTrigger className="h-11 w-full text-base md:h-9 md:text-sm">
+                  <SelectValue
+                    placeholder={
+                      matches.loading
+                        ? "Finding your matches…"
+                        : offererChoices.length
+                          ? "Choose a matched offerer…"
+                          : "No matched offerers yet"
+                    }
+                  />
                 </SelectTrigger>
                 <SelectContent>
-                  {offerers.data.map((o) => (
+                  {offererChoices.map(({ offerer: o, score }) => (
                     <SelectItem key={o.id} value={String(o.id)}>
                       {o.name || "(no name)"} · {o.city || o.country || "—"}
+                      {score != null && ` · ${score}% match`}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-[10px] text-muted-foreground">
-                Or <Link to="/offerers" className="text-primary hover:underline">browse offerers</Link>{" "}
-                to pick one.
+              <p className="text-[11px] text-muted-foreground">
+                {!matches.loading && offererChoices.length === 0 ? (
+                  <>
+                    No offerer covers the areas and topics on your{" "}
+                    <Link to="/profile" className="text-primary hover:underline">
+                      profile
+                    </Link>{" "}
+                    yet. Add what you need help with there, or{" "}
+                  </>
+                ) : (
+                  <>Only offerers matched to your areas and topics are listed. You can also </>
+                )}
+                <Link to="/offerers" className="text-primary hover:underline">
+                  browse offerers
+                </Link>
+                {!matches.loading && offererChoices.length === 0 ? "." : " to pick one."}
               </p>
             </div>
           )}

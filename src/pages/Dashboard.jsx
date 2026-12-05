@@ -12,20 +12,18 @@ import {
   Search as SearchIcon,
   Layers,
   Tag,
-  Briefcase,
   Users,
   ArrowRight,
   RefreshCw,
   MapPin,
   AlertCircle,
   ChevronRight,
-  LifeBuoy,
   MessageCircle,
 } from "lucide-react";
 import { MatchRing } from "@/components/match-ring.jsx";
-import { MemberActivity } from "@/components/member-activity.jsx";
+import { ActivityTile, MemberActivity } from "@/components/member-activity.jsx";
 import { useOffererMatches } from "@/hooks/use-offerer-matches.js";
-import { isSeekOpen, pendingReplyCount } from "@/api/p2p.js";
+import { pendingReplyCount } from "@/api/p2p.js";
 import { Button } from "@/components/ui/button.jsx";
 import { useAuth } from "@/hooks/use-auth.js";
 import {
@@ -194,7 +192,6 @@ function SeekerDashboard() {
     () => matches.rows.filter((r) => r.isMatch).sort((a, b) => b.score - a.score),
     [matches.rows],
   );
-  const openSeeks = seeks.data.filter(isSeekOpen).length;
   // The tile counts topics only. It used to add areas + topics together, so
   // 2 areas + 5 topics read as "7" (client feedback, 2026-11-07).
   const topicCount = matches.myTopics.length;
@@ -231,37 +228,34 @@ function SeekerDashboard() {
         </Link>
       )}
 
-      {/* Each tile is the seeker's own number and opens the page behind it. */}
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-3">
-        <Stat
-          label="Matched offerers"
-          value={ranked.length}
-          icon={Sparkles}
-          loading={matches.loading}
-          to="/offerers?sort=match&matches=1"
-        />
-        <Stat
-          label="Open requests"
-          value={openSeeks}
-          icon={LifeBuoy}
-          loading={seeks.loading}
-          to="/seek-assistance?tab=list"
-        />
-        <Stat
-          label={`My topics · ${areaCount} area${areaCount === 1 ? "" : "s"}`}
-          value={topicCount}
-          icon={Tag}
-          loading={matches.loading}
-          to="/profile"
-        />
-        <Stat
-          label="Offerers available"
-          value={matches.rows.length}
-          icon={Users}
-          loading={matches.loading}
-          to="/offerers?sort=name"
-        />
-      </div>
+      {/* Same small tiles as "Your track record" below and as the offerer
+          dashboard, so sizes and fonts match (client, 2026-12-06). The requests
+          count lives only in the track record now — it was shown twice. */}
+      <section>
+        <p className="mb-1.5 text-[10px] uppercase tracking-wide text-muted-foreground/70">
+          Your matches
+        </p>
+        <dl className="grid w-full grid-cols-3 gap-1.5">
+          <ActivityTile
+            label="Matched offerers"
+            value={ranked.length}
+            loading={matches.loading}
+            to="/offerers?sort=match&matches=1"
+          />
+          <ActivityTile
+            label={`My topics · ${areaCount} area${areaCount === 1 ? "" : "s"}`}
+            value={topicCount}
+            loading={matches.loading}
+            to="/profile"
+          />
+          <ActivityTile
+            label="Offerers available"
+            value={matches.rows.length}
+            loading={matches.loading}
+            to="/offerers?sort=name"
+          />
+        </dl>
+      </section>
 
       <section>
         <p className="mb-1.5 text-[10px] uppercase tracking-wide text-muted-foreground/70">
@@ -603,7 +597,7 @@ function AdminDashboard() {
 
       <ErrorNote error={error} onRetry={reload} />
 
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-3">
+      <div className="grid grid-cols-3 gap-2 md:gap-3">
         <Stat
           label="Categories"
           value={counts?.categories ?? 0}
@@ -617,13 +611,6 @@ function AdminDashboard() {
           icon={Tag}
           loading={loading}
           to="/admin?tab=topics"
-        />
-        <Stat
-          label="Services"
-          value={counts?.services ?? 0}
-          icon={Briefcase}
-          loading={loading}
-          to="/admin?tab=services"
         />
         <Stat
           label="Members"

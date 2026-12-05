@@ -52,33 +52,41 @@ export function MemberActivity({ regNo, type, className, linked = false }) {
 
   return (
     <dl className={cn("grid w-full grid-cols-3 gap-1.5", className)}>
-      {tiles.map(([label, value, to]) => {
-        const body = (
-          <>
-            {loading ? (
-              <div className="shimmer mx-auto h-5 w-6 rounded" />
-            ) : (
-              <dd className="text-base font-bold">{value ?? 0}</dd>
-            )}
-            <dt className="text-[10px] leading-tight text-muted-foreground">{label}</dt>
-          </>
-        );
-        const tile = "rounded-lg bg-muted/60 px-1 py-2 text-center";
-        return linked ? (
-          <Link
-            key={label}
-            to={to}
-            className={cn(tile, "min-h-11 transition-colors hover:bg-primary/10")}
-          >
-            {body}
-          </Link>
-        ) : (
-          <div key={label} className={tile}>
-            {body}
-          </div>
-        );
-      })}
+      {tiles.map(([label, value, to]) => (
+        <ActivityTile
+          key={label}
+          label={label}
+          value={value}
+          loading={loading}
+          to={linked ? to : undefined}
+        />
+      ))}
     </dl>
+  );
+}
+
+/**
+ * One small number tile. Shared with the dashboards so every tile there is the
+ * same size and font (client, 2026-12-06). Must sit inside a <dl>.
+ */
+export function ActivityTile({ label, value, loading, to }) {
+  const body = (
+    <>
+      {loading ? (
+        <div className="shimmer mx-auto h-5 w-6 rounded" />
+      ) : (
+        <dd className="text-base font-bold">{value ?? 0}</dd>
+      )}
+      <dt className="text-[10px] leading-tight text-muted-foreground">{label}</dt>
+    </>
+  );
+  const tile = "rounded-lg bg-muted/60 px-1 py-2 text-center";
+  return to ? (
+    <Link to={to} className={cn(tile, "min-h-11 transition-colors hover:bg-primary/10")}>
+      {body}
+    </Link>
+  ) : (
+    <div className={tile}>{body}</div>
   );
 }
 
