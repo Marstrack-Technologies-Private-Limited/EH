@@ -22,6 +22,7 @@ import {
   Check,
   Inbox,
   Plus,
+  MessageSquare,
 } from "lucide-react";
 import {
   Dialog,
@@ -1501,6 +1502,11 @@ export default function SeekAssistance() {
                         )}
                       </div>
                       {r.narration && <p className="mt-1 text-sm">“{r.narration}”</p>}
+                      <Button size="sm" variant="outline" className="mt-2 h-11 md:h-8" asChild>
+                        <Link to={`/chat/${r.offererId}?about=${seek.id}`}>
+                          <MessageSquare className="size-3.5" /> Message {name.split(" ")[0]}
+                        </Link>
+                      </Button>
 
                       {accepted ? (
                         <div className="mt-2 space-y-1.5">

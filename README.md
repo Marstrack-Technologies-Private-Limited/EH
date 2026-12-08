@@ -44,7 +44,7 @@ Other accounts (`priya@`, `sofia@`, `mei@`, … all `demo123`) populate search &
 | Search / discover offerers + filters | `src/pages/Search.jsx`, `src/hooks/use-matches.js` |
 | Matching algorithm + transparent breakdown | `src/lib/matching.js`, `src/pages/Matches.jsx` |
 | Profile (view + edit) | `src/pages/Profile.jsx`, `src/pages/UserProfile.jsx` |
-| 1:1 chat with online/offline status | `src/pages/Chat.jsx` |
+| Chat — general + per-request threads, replies, paged 20 at a time | `src/pages/Messages.jsx`, `src/api/chat.js`, `src/lib/chat-codec.js` |
 | Ratings & feedback | `src/components/review-dialog.jsx`, `src/pages/Reviews.jsx` |
 | Admin panel (categories & topics, members) | `src/pages/Admin.jsx` |
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { AlertCircle, ArrowLeft, Cake, Calendar, Inbox, Mail, MapPin, Send } from "lucide-react";
+import { AlertCircle, ArrowLeft, Cake, Calendar, Inbox, Mail, MapPin, MessageSquare, Send } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -195,6 +195,13 @@ export default function MemberProfile() {
                   <div className="mt-1.5">
                     <RoleBadge role={role} />
                   </div>
+                  {hasId(myRegNo) && !isSelf && (
+                    <Button size="sm" className="mt-3 h-11 md:h-8" asChild>
+                      <Link to={`/chat/${member.id}`}>
+                        <MessageSquare className="size-3.5" /> Message
+                      </Link>
+                    </Button>
+                  )}
                   {shows("LOCATION") && (member.city || member.country) && (
                     <p className="mt-3 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                       <MapPin className="size-3.5" />

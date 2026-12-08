@@ -17,6 +17,7 @@ import {
   Check,
   X,
   SlidersHorizontal,
+  MessageSquare,
 } from "lucide-react";
 import {
   Select,
@@ -539,6 +540,11 @@ export default function Requests() {
                   <Button size="sm" variant="outline" className="h-11 md:h-8" asChild>
                     <Link to={`/member/${s.seekerId}`}>
                       <UserRound className="size-3.5" /> Seeker profile
+                    </Link>
+                  </Button>
+                  <Button size="sm" variant="outline" className="h-11 md:h-8" asChild>
+                    <Link to={`/chat/${s.seekerId}?about=${s.id}`}>
+                      <MessageSquare className="size-3.5" /> Message
                     </Link>
                   </Button>
                 </div>

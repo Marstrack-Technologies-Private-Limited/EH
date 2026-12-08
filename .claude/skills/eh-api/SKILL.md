@@ -528,3 +528,21 @@ when the values land.
 - `saveFieldVisibility` reads 1908 first and writes only changed fields.
 - Verified 2026-10-31 on user 9 (LOCATION = PUBLIC, same as the B default):
   saved twice, 1908 still shows one row — 1909 updates, it does not duplicate.
+
+### Chat — view 1985 / SP 1986 (added 2026-12-08, verified live)
+
+| Object | ID | Status |
+|---|---|---|
+| CHAT VIEW | 1985 | ✅ 200 — columns `OT_CHAT_FROM`, `OT_CHAT_TO`, `OT_CHAT_CHAT_INFORMATION`, `OT_CHAT_TYPE` only; all filter; **no id, no date** |
+| SAVE CHAT DATA | 1986 | ✅ 201 `Document Saved` — appends one row |
+
+```jsonc
+// 1986 — WITH the status keys
+{"OT_CHAT_FROM":9,"OT_CHAT_TO":2,"OT_CHAT_CHAT_INFORMATION":"<packed>","OT_CHAT_TYPE":"NORMAL","SUCCESS_STATUS":"","ERROR_STATUS":""}
+```
+
+- `OT_CHAT_TYPE`: `NORMAL` or `REQUEST:<seekId>` (separate thread per request).
+- `CHAT_INFORMATION` = `<13-digit sent ms>|j1|<json>` or `|z1|<base64 deflate-raw>` (lib/chat-codec.js);
+  JSON `{v,id,m,r:{id,f,m}}`. Time first ⇒ `orderby=OT_CHAT_CHAT_INFORMATION&sortby=DESC` = newest first ⇒ server paging (20/page).
+- Both directions in one query: orgroup3 FROM∈{a,b} AND orgroup4 TO∈{a,b} (+TYPE). Inbox: orgroup3 FROM=me OR TO=me.
+- One real row left on dev: 9 → 2, NORMAL, old `j1:{…}` layout (sorts first on DESC; decoder still reads it).

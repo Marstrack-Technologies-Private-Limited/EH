@@ -49,6 +49,7 @@ export const VIEWS = {
   NEW_RESPONSE_ID: 1904, // NEW RESPONSE ID — {"NEWREPONSEID":n} (sic), read positionally
   RATINGS: 1906, // VIEW RATINGS — filter by OT_TO_OFFERER_ID / OT_FROM_SEEKER_ID
   FIELD_VISIBILITY: 1908, // VIEW USER PRIVACY — one row per (user, type, field)
+  CHAT: 1985, // CHAT VIEW — OT_CHAT_FROM / _TO / _CHAT_INFORMATION / _TYPE, no id or date column
 };
 
 /**
@@ -81,6 +82,20 @@ export const SPS = {
   SAVE_OFFERER_RESPONSE: 1905, // SAVE RESPONSE TO SEEKER BY OFFERER — emails from SQL
   SAVE_RATING: 1907, // seeker rates offerer after the work is complete
   SAVE_FIELD_VISIBILITY: 1909, // SAVE PRIVACY — who can see one profile field
+  SAVE_CHAT: 1986, // SAVE CHAT DATA — appends one message row
+};
+
+/**
+ * @OT_CHAT_TYPE (VARCHAR(50)) — what a conversation is about.
+ *  - NORMAL            a direct chat between two members
+ *  - REQUEST:<seekId>  a chat about one seek-assistance request
+ * Each value is its own thread, so the same two people can have a general
+ * chat and a separate chat per request. Exact-match filterable on view 1985.
+ */
+export const CHAT_TYPE = {
+  NORMAL: "NORMAL",
+  REQUEST_PREFIX: "REQUEST:",
+  forRequest: (seekId) => `REQUEST:${seekId}`,
 };
 
 /**

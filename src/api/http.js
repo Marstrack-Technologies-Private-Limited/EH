@@ -130,6 +130,7 @@ export async function getView(
     sortDir = "ASC",
     searchAny,
     anyOf,
+    orGroups,
     distinctColumns,
   } = {},
 ) {
@@ -171,6 +172,22 @@ export async function getView(
       qs.append(`orgroup2col${m}`, anyOf.column);
       qs.append(`orgroup2op${m}`, "eq");
       qs.append(`orgroup2val${m}`, String(value));
+    });
+  }
+
+  // Free-form OR groups, in groups 3 and 4 so they compose with searchAny (1)
+  // and anyOf (2). Each group is a list of { column, value, op = "eq" };
+  // members are OR-ed, groups AND-ed. E.g. chat both directions:
+  //   [[FROM=a, FROM=b], [TO=a, TO=b]]  →  (FROM a|b) AND (TO a|b)
+  if (orGroups?.length) {
+    orGroups.slice(0, 2).forEach((members, gi) => {
+      const g = gi + 3;
+      members.slice(0, 6).forEach(({ column, value, op = "eq" }, i) => {
+        const m = i + 1;
+        qs.append(`orgroup${g}col${m}`, column);
+        qs.append(`orgroup${g}op${m}`, op);
+        qs.append(`orgroup${g}val${m}`, String(value));
+      });
     });
   }
 

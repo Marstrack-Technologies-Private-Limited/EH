@@ -11,10 +11,9 @@ import Interests from "@/pages/Interests.jsx";
 import Offerers from "@/pages/Offerers.jsx";
 import SeekAssistance from "@/pages/SeekAssistance.jsx";
 import Requests from "@/pages/Requests.jsx";
-import MyChats from "@/pages/MyChats.jsx";
 import UserProfile from "@/pages/UserProfile.jsx";
 import MemberProfile from "@/pages/MemberProfile.jsx";
-import Chat from "@/pages/Chat.jsx";
+import Messages from "@/pages/Messages.jsx";
 import Reviews from "@/pages/Reviews.jsx";
 import Admin from "@/pages/Admin.jsx";
 import NotFound from "@/pages/NotFound.jsx";
@@ -32,12 +31,6 @@ function DiscoverRoute() {
   if (user?.role === "seeker") return <Navigate to="/offerers" replace />;
   if (user?.role === "offerer") return <Navigate to="/requests" replace />;
   return <Search />;
-}
-
-/** Seekers get one Messages area — their request threads (My Chats). */
-function MessagesRoute() {
-  const { user } = useAuth();
-  return user?.role === "seeker" ? <MyChats /> : <Chat />;
 }
 
 function Home() {
@@ -70,8 +63,8 @@ export default function App() {
             <Route path="/my-chats" element={<Navigate to="/chat" replace />} />
             <Route path="/u/:id" element={<UserProfile />} />
             <Route path="/member/:regNo" element={<MemberProfile />} />
-            <Route path="/chat" element={<MessagesRoute />} />
-            <Route path="/chat/:userId" element={<MessagesRoute />} />
+            <Route path="/chat" element={<Messages />} />
+            <Route path="/chat/:userId" element={<Messages />} />
             <Route path="/reviews" element={<Reviews />} />
             <Route path="/admin" element={<Admin />} />
           </Route>
