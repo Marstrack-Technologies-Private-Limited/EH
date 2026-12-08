@@ -29,6 +29,7 @@ import {
   unreadCount,
 } from "@/api/chat.js";
 import { SPS } from "@/api/config.js";
+import { getUserByRegNo } from "@/api/p2p.js";
 import { cn, hasId } from "@/lib/utils.js";
 
 /* ------------------------------------------------------------- formatting */
@@ -140,7 +141,6 @@ export default function Messages() {
               type={type}
               seekId={aboutSeek}
               other={userById.get(otherId)}
-              usersLoading={users.loading}
               role={user?.role}
               onBack={() => navigate("/chat")}
               onSent={convos.reload}
@@ -268,7 +268,7 @@ function ConversationList({ className, me, convos, userById, activeKey, onOpen }
 
 /* ----------------------------------------------------------------- thread */
 
-function Thread({ me, otherId, type, seekId, other, usersLoading, role, onBack, onSent }) {
+function Thread({ me, otherId, type, seekId, other: listed, role, onBack, onSent }) {
   const thread = useThread({ me, other: otherId, type });
   const { messages, loadOlder, hasMore, loadingOlder } = thread;
   const [draft, setDraft] = useState("");
@@ -277,9 +277,24 @@ function Thread({ me, otherId, type, seekId, other, usersLoading, role, onBack, 
   const scroller = useRef(null);
   const topSentinel = useRef(null);
   const inputRef = useRef(null);
-  const name = nameOf(other, otherId);
   const self = otherId === Number(me);
-  const unknown = !usersLoading && !other;
+  // The member list can be slow or fail; look this one member up directly so
+  // the header shows a name. Sending is only blocked when the server answers
+  // that the member does not exist — a failed lookup never locks the box.
+  const [fetched, setFetched] = useState(undefined); // undefined = not checked, null = not found
+  useEffect(() => {
+    if (listed) return undefined;
+    let live = true;
+    getUserByRegNo(otherId)
+      .then((u) => live && setFetched(u || null))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [listed, otherId]);
+  const other = listed || fetched || null;
+  const unknown = !listed && fetched === null;
+  const name = nameOf(other, otherId);
 
   // Remember what has been seen, for the unread counts in the list.
   const newest = messages[messages.length - 1];
