@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label.jsx";
 import { useAuth } from "@/hooks/use-auth.js";
 import { LOGIN_MODE } from "@/api/config.js";
 import { cn } from "@/lib/utils.js";
+import { LOCK_MS, clearFailures, lockRemaining, recordFailure } from "@/lib/login-throttle.js";
 
 const MODES = [
   {
@@ -59,12 +60,27 @@ export default function Login() {
   const submit = async (e) => {
     e.preventDefault();
     setError("");
+    const wait = lockRemaining(email);
+    if (wait) {
+      setError(
+        `Too many wrong passwords for this email. Try again in ${Math.ceil(wait / 60000)} minute${wait > 60000 ? "s" : ""}.`,
+      );
+      return;
+    }
     setBusy(true);
     try {
       const res = await login(email, password, mode);
       if (res.ok) {
+        clearFailures(email);
         toast.success(`Signed in as ${res.user.name} (${active.label})`);
         navigate(active.landing);
+      } else if (/incorrect email or password/i.test(res.error || "")) {
+        const left = recordFailure(email);
+        setError(
+          left === 0
+            ? `Too many wrong passwords. This email is locked for ${LOCK_MS / 60000} minutes.`
+            : `${res.error} ${left} attempt${left === 1 ? "" : "s"} left before a ${LOCK_MS / 60000}-minute lock.`,
+        );
       } else {
         setError(res.error);
       }

@@ -109,6 +109,8 @@ export async function loginMemberRequest({ email, password, mode }) {
     sessionToken: bootstrap.sessionToken,
     user: {
       userCode: member.name,
+      displayName: member.displayName,
+      photo: member.photo,
       email: member.email,
       regNo: member.id,
       userType: member.type,

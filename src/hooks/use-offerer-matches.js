@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react";
-import { useInterestIndex, useMyRegNo, useUsers } from "@/hooks/use-p2p.js";
+import { MEMBER_SEARCH_COLUMNS, useInterestIndex, useMyRegNo, useUsers } from "@/hooks/use-p2p.js";
 import { USER_TYPE } from "@/api/config.js";
 import { liveMatchScore } from "@/lib/live-matching.js";
 
@@ -16,6 +16,7 @@ export function useOffererMatches(user, { search } = {}) {
   const offerers = useUsers({
     type: USER_TYPE.OFFERER,
     search,
+    searchColumns: MEMBER_SEARCH_COLUMNS,
     orderBy: "OM_USER_NAME",
     sortDir: "ASC",
   });

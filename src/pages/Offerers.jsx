@@ -32,6 +32,7 @@ import { useAuth } from "@/hooks/use-auth.js";
 import { liveScoreLabel } from "@/lib/live-matching.js";
 import PageContainer from "@/components/layout/page-container.jsx";
 import { cn, initials } from "@/lib/utils.js";
+import { PRIVACY_LEVEL } from "@/api/config.js";
 
 /** Debounce so a server round-trip doesn't fire on every keypress. */
 function useDebounced(value, delay = 350) {
@@ -243,7 +244,7 @@ export default function Offerers() {
               <Input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search by name, email, city or country…"
+                placeholder="Search by name, city or country…"
                 className="min-h-11 pl-8 text-base md:min-h-9 md:text-sm"
               />
             </div>
@@ -380,6 +381,9 @@ function OffererResult({ row, showScore, onRequest }) {
     .filter((a) => a.categoryName)
     .sort((a, b) => Number(sharedA.has(b.categoryId)) - Number(sharedA.has(a.categoryId)));
   const profile = `/member/${offerer.id}`;
+  // Display name, never the full name; Maximum privacy hides location too.
+  const shownName = offerer.displayName || offerer.name;
+  const showLocation = offerer.privacyLevel !== PRIVACY_LEVEL.A;
 
   return (
     <div className="rounded-lg border bg-card p-3">
@@ -387,16 +391,16 @@ function OffererResult({ row, showScore, onRequest }) {
         <Link
           to={profile}
           className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold uppercase text-primary-foreground"
-          aria-label={`View ${offerer.name || "offerer"}'s profile`}
+          aria-label={`View ${shownName || "offerer"}'s profile`}
         >
-          {initials(offerer.name || offerer.email)}
+          {initials(shownName || "?")}
         </Link>
 
         <div className="min-w-0 flex-1">
           <Link to={profile} className="block truncate text-sm font-semibold hover:underline">
-            {offerer.name || "(no name)"}
+            {shownName || "(no name)"}
           </Link>
-          {(offerer.city || offerer.country) && (
+          {showLocation && (offerer.city || offerer.country) && (
             <p className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground">
               <MapPin className="size-3" />
               {[offerer.city, offerer.country].filter(Boolean).join(", ")}

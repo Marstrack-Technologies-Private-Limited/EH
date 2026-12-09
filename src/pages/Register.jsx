@@ -31,6 +31,15 @@ import { PrivacyLevelPicker } from "@/components/privacy-level-picker.jsx";
 import { UserAvatar } from "@/components/user-avatar.jsx";
 import { PRIVACY_LEVEL } from "@/api/config.js";
 import { uploadFile } from "@/api/http.js";
+import {
+  PASSWORD_MAX,
+  checkPassword,
+  passwordProblem,
+  isValidPersonName,
+  isValidDisplayName,
+  NAME_HINT,
+  DISPLAY_NAME_HINT,
+} from "@/lib/validation.js";
 
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 
@@ -69,6 +78,7 @@ export default function Register() {
     name: "",
     email: "",
     password: "",
+    confirmPassword: "",
     dob: "",
     country: "",
     city: "",
@@ -106,8 +116,14 @@ export default function Register() {
   const validateStep1 = () => {
     const e = {};
     if (!form.displayName.trim()) e.displayName = "Display name is required";
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email)) e.email = "Enter a valid email";
-    if (form.password.length < 6) e.password = "At least 6 characters";
+    else if (!isValidDisplayName(form.displayName)) e.displayName = DISPLAY_NAME_HINT;
+    if (!isPrivate && form.name.trim() && !isValidPersonName(form.name)) e.name = NAME_HINT;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email.trim())) e.email = "Enter a valid email";
+    const pwProblem = passwordProblem(form.password);
+    if (pwProblem) e.password = pwProblem;
+    else if (form.confirmPassword !== form.password) e.confirmPassword = "Passwords don't match";
+    // Offerers must say what they help with (client testing, FT-002).
+    if (isOfferer && !form.bio.trim()) e.bio = "Tell seekers briefly what you help with";
     if (!isPrivate) {
       if (!form.dob) e.dob = "Date of birth is required";
       if (!form.country.trim()) e.country = "Country is required";
@@ -145,7 +161,7 @@ export default function Register() {
       });
       if (!res.ok) {
         setStep(0);
-        setErrors({ email: res.error });
+        setErrors({ [res.field || "email"]: res.error });
         toast.error(res.error);
         return;
       }
@@ -320,6 +336,7 @@ export default function Register() {
                   <Field label="Full name (optional)" error={errors.name}>
                     <Input
                       className="text-base md:text-sm"
+                      maxLength={100}
                       value={form.name}
                       onChange={(e) => set("name", e.target.value)}
                       placeholder="Jane Doe"
@@ -334,9 +351,12 @@ export default function Register() {
                     <Input
                       type={showPassword ? "text" : "password"}
                       className="pr-10"
+                      maxLength={PASSWORD_MAX}
+                      autoComplete="new-password"
                       value={form.password}
                       onChange={(e) => set("password", e.target.value)}
                       placeholder="••••••••"
+                      aria-describedby="pw-rules"
                     />
                     <button
                       type="button"
@@ -348,6 +368,32 @@ export default function Register() {
                     </button>
                   </div>
                 </Field>
+                <Field label="Confirm password" error={errors.confirmPassword}>
+                  <Input
+                    type={showPassword ? "text" : "password"}
+                    maxLength={PASSWORD_MAX}
+                    autoComplete="new-password"
+                    value={form.confirmPassword}
+                    onChange={(e) => set("confirmPassword", e.target.value)}
+                    placeholder="••••••••"
+                  />
+                </Field>
+                {/* Rules shown before submitting, ticked as they are met. */}
+                <ul id="pw-rules" className="grid gap-x-3 gap-y-0.5 text-[11px] sm:col-span-2 sm:grid-cols-2">
+                  {checkPassword(form.password).map((r) => (
+                    <li
+                      key={r.key}
+                      className={cn(
+                        "flex items-center gap-1.5",
+                        r.ok ? "text-primary" : "text-muted-foreground",
+                      )}
+                    >
+                      <Check className={cn("size-3", !r.ok && "opacity-30")} aria-hidden />
+                      {r.label}
+                      <span className="sr-only">{r.ok ? "(met)" : "(not met)"}</span>
+                    </li>
+                  ))}
+                </ul>
                 {!isPrivate && (
                   <Field label="Date of birth" error={errors.dob}>
                     <Input
@@ -381,6 +427,7 @@ export default function Register() {
 
               <Field
                 label={isOfferer ? "Briefly, what do you help people with?" : "What problem are you trying to solve?"}
+                error={isOfferer ? errors.bio : undefined}
               >
                 <Textarea
                   value={isOfferer ? form.bio : form.problem}

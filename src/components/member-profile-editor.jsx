@@ -19,6 +19,14 @@ import { uploadFile } from "@/api/http.js";
 import { PRIVACY_LEVEL } from "@/api/config.js";
 import { PrivacyLevelPicker } from "@/components/privacy-level-picker.jsx";
 import { toYmd } from "@/lib/utils.js";
+import {
+  PASSWORD_MAX,
+  passwordProblem,
+  isValidPersonName,
+  isValidDisplayName,
+  NAME_HINT,
+  DISPLAY_NAME_HINT,
+} from "@/lib/validation.js";
 
 /** Profile photos only — a few MB is plenty for an avatar. */
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
@@ -140,6 +148,15 @@ export function MemberProfileEditor({ open, onOpenChange, regNo, onSaved }) {
       });
       return;
     }
+    // No emoji or symbols in names (client testing, FT-035).
+    if (!isValidPersonName(form.name)) {
+      toast.error("Check your full name", { description: NAME_HINT });
+      return;
+    }
+    if (!isValidDisplayName(form.displayName)) {
+      toast.error("Check your display name", { description: DISPLAY_NAME_HINT });
+      return;
+    }
 
     const wantsNewPassword = Boolean(pw.next || pw.confirm || pw.current);
     let password = form.password;
@@ -149,8 +166,9 @@ export function MemberProfileEditor({ open, onOpenChange, regNo, onSaved }) {
         toast.error("Enter your current password to change it.");
         return;
       }
-      if (pw.next.length < 6) {
-        toast.error("The new password must be at least 6 characters.");
+      const problem = passwordProblem(pw.next);
+      if (problem) {
+        toast.error("Choose a stronger password", { description: problem });
         return;
       }
       if (pw.next !== pw.confirm) {
@@ -292,6 +310,7 @@ export function MemberProfileEditor({ open, onOpenChange, regNo, onSaved }) {
               <Label htmlFor="me-name">Full name</Label>
               <Input
                 id="me-name"
+                maxLength={100}
                 value={form.name}
                 onChange={(e) => set("name", e.target.value)}
               />
@@ -358,7 +377,9 @@ export function MemberProfileEditor({ open, onOpenChange, regNo, onSaved }) {
                 <Lock className="size-3.5" /> Change password
               </p>
               <p className="text-[10px] text-muted-foreground">
-                Leave these blank to keep your current password.
+                Leave these blank to keep your current password. A new one needs 8–64
+                characters with an upper-case letter, a lower-case letter, a number and a
+                symbol.
               </p>
 
               <div className="space-y-1">
@@ -388,6 +409,7 @@ export function MemberProfileEditor({ open, onOpenChange, regNo, onSaved }) {
                 <Input
                   id="pw-next"
                   type={showPw ? "text" : "password"}
+                  maxLength={PASSWORD_MAX}
                   value={pw.next}
                   onChange={(e) => setPw((p) => ({ ...p, next: e.target.value }))}
                   autoComplete="new-password"

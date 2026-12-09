@@ -19,7 +19,7 @@ import { FieldVisibilityCard } from "@/components/field-visibility-card.jsx";
 import PageContainer from "@/components/layout/page-container.jsx";
 
 export default function Profile() {
-  const { user } = useAuth();
+  const { user, updateProfile } = useAuth();
   const [open, setOpen] = useState(false);
 
   // A member's own record, straight from MTVWUSERMASTER. Admins signed in via
@@ -45,6 +45,17 @@ export default function Profile() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Keep the top bar and sidebar in step with a saved name/photo (FT-045).
+  // Settles after one pass: once they match, nothing is dispatched.
+  useEffect(() => {
+    if (!record) return;
+    const name = record.displayName || record.name;
+    const avatar = record.avatar || null;
+    if (name && (name !== user?.name || avatar !== (user?.avatar ?? null))) {
+      updateProfile({ name, avatar });
+    }
+  }, [record, user?.name, user?.avatar, updateProfile]);
 
   const shown = record || user;
   const isOfferer = (record?.type || "").toUpperCase() === "OFFERER" || user.role === "offerer";

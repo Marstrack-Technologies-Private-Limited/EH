@@ -7,9 +7,13 @@ import {
   logout as apiLogout,
   selectAuth,
 } from "@/store/auth-slice.js";
-import { saveUser, addUserCategory, addUserTopic } from "@/api/p2p.js";
+import { saveUser, addUserCategory, addUserTopic, emailInUse } from "@/api/p2p.js";
+import { normalizeEmail } from "@/lib/validation.js";
 import { setLevels, setOverall } from "@/lib/proficiency-store.js";
 import { LOGIN_MODE, USER_TYPE } from "@/api/config.js";
+
+/** localStorage key a signing-out tab writes; other tabs listen for it. */
+export const SIGN_OUT_KEY = "eh_sign_out_v1";
 
 let idCounter = 0;
 function makeId(prefix) {
@@ -77,11 +81,12 @@ export function useAuth() {
         // The role is part of the id: an account that may sign in as either
         // seeker or offerer must not share one local record across both.
         id: `api_${apiUser.role}_${apiUser.email || apiUser.userCode}`,
-        name: apiUser.userCode || apiUser.email,
+        // The display name is what the member chose to be shown as (FT-045).
+        name: apiUser.displayName || apiUser.userCode || apiUser.email,
         email: apiUser.email,
         regNo: apiUser.regNo ?? null,
         role: apiUser.role,
-        avatar: null,
+        avatar: apiUser.photo || null,
         country: apiUser.country || "",
         city: apiUser.city || "",
         bio: apiUser.role === "offerer" ? apiUser.info || "" : "",
@@ -99,10 +104,26 @@ export function useAuth() {
     [reduxDispatch, dispatch],
   );
 
-  const logout = useCallback(() => {
-    dispatch({ type: "LOGOUT" });
-    reduxDispatch(apiLogout());
-  }, [dispatch, reduxDispatch]);
+  const signedInId = currentUser?.id;
+  const logout = useCallback(
+    ({ broadcast = true } = {}) => {
+      // Tell the other tabs signed in as this member to sign out too (FT-029).
+      // Each tab keeps its own sign-in, so without this a duplicated tab stayed in.
+      if (broadcast && signedInId) {
+        try {
+          localStorage.setItem(
+            SIGN_OUT_KEY,
+            JSON.stringify({ id: signedInId, at: Date.now() }),
+          );
+        } catch {
+          /* private mode — this tab still signs out */
+        }
+      }
+      dispatch({ type: "LOGOUT" });
+      reduxDispatch(apiLogout());
+    },
+    [signedInId, dispatch, reduxDispatch],
+  );
 
   const register = useCallback(
     (data) => {
@@ -133,12 +154,29 @@ export function useAuth() {
    */
   const registerWithApi = useCallback(
     async (data) => {
+      // SP 1701 accepts a second account on the same email, so check first.
+      // Kept vague on purpose: it says nothing else about the existing account.
+      try {
+        if (await emailInUse(data.email)) {
+          return {
+            ok: false,
+            field: "email",
+            error: "That email is already registered. Sign in instead.",
+          };
+        }
+      } catch (err) {
+        return {
+          ok: false,
+          error: `Could not check the email (view 1699): ${err.message || "try again"}`,
+        };
+      }
+
       let saved;
       try {
         saved = await saveUser({
           regNo: data.regNo ?? 0,
           name: data.name,
-          email: data.email,
+          email: normalizeEmail(data.email),
           password: data.password,
           userType: toUserType(data.role),
           country: data.country,

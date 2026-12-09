@@ -230,7 +230,28 @@ export function useTaxonomy() {
 }
 
 /** View 1699 — user master, filtered by SEEKER / OFFERER / ALL (or unfiltered). */
-export function useUsers({ type, enabled = true, orderBy, sortDir, search } = {}) {
+const USER_SEARCH_COLUMNS = ["OM_USER_NAME", "OM_USER_EMAIL", "OM_USER_CITY", "OM_USER_COUNTRY"];
+
+/**
+ * Member search for the member-facing directory: no email, so one member can't
+ * look another up by address (privacy, client testing FT-102). The display name
+ * is searched because that is the name members are shown under.
+ */
+export const MEMBER_SEARCH_COLUMNS = [
+  "OM_USER_NAME",
+  "OM_USER_DISPLAY_NAME",
+  "OM_USER_CITY",
+  "OM_USER_COUNTRY",
+];
+
+export function useUsers({
+  type,
+  enabled = true,
+  orderBy,
+  sortDir,
+  search,
+  searchColumns = USER_SEARCH_COLUMNS,
+} = {}) {
   const authed = useSelector(selectIsApiAuthenticated);
   const fetcher = useCallback(
     () =>
@@ -238,19 +259,9 @@ export function useUsers({ type, enabled = true, orderBy, sortDir, search } = {}
         type,
         orderBy,
         sortDir,
-        searchAny: search
-          ? {
-              columns: [
-                "OM_USER_NAME",
-                "OM_USER_EMAIL",
-                "OM_USER_CITY",
-                "OM_USER_COUNTRY",
-              ],
-              text: search,
-            }
-          : undefined,
+        searchAny: search ? { columns: searchColumns, text: search } : undefined,
       }),
-    [type, orderBy, sortDir, search],
+    [type, orderBy, sortDir, search, searchColumns],
   );
   return useResource(fetcher, { enabled: enabled && authed });
 }

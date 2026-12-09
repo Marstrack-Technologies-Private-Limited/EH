@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button.jsx";
 import { PRIVACY_FIELDS, VISIBILITY_OPTIONS } from "@/api/config.js";
 import {
   listFieldVisibility,
+  lockedByPrivacyLevel,
   resolveFieldVisibility,
   saveFieldVisibility,
 } from "@/api/p2p.js";
@@ -94,9 +95,19 @@ export function FieldVisibilityCard({ regNo, type, privacyLevel }) {
             ))}
           </div>
         ) : (
-          PRIVACY_FIELDS.map((f) => (
+          PRIVACY_FIELDS.map((f) => {
+            // Maximum privacy keeps these to the member alone — see Edit profile.
+            const locked = lockedByPrivacyLevel(privacyLevel, f.key);
+            return (
             <div key={f.key} className="space-y-1">
-              <p className="text-xs font-medium">{f.label}</p>
+              <p className="text-xs font-medium">
+                {f.label}
+                {locked && (
+                  <span className="ml-1.5 font-normal text-muted-foreground">
+                    · Only you, set by Maximum privacy
+                  </span>
+                )}
+              </p>
               <div
                 role="radiogroup"
                 aria-label={`Who can see your ${f.label.toLowerCase()}`}
@@ -110,13 +121,14 @@ export function FieldVisibilityCard({ regNo, type, privacyLevel }) {
                       type="button"
                       role="radio"
                       aria-checked={active}
-                      disabled={saving}
+                      disabled={saving || locked}
                       onClick={() => set(f.key, o.value)}
                       className={cn(
                         "min-h-11 rounded-md px-1 text-[11px] font-medium transition-colors md:min-h-8",
                         active
                           ? "bg-background text-foreground shadow-sm"
                           : "text-muted-foreground hover:text-foreground",
+                        locked && !active && "cursor-not-allowed opacity-50 hover:text-muted-foreground",
                       )}
                     >
                       {o.label}
@@ -125,7 +137,15 @@ export function FieldVisibilityCard({ regNo, type, privacyLevel }) {
                 })}
               </div>
             </div>
-          ))
+            );
+          })
+        )}
+
+        {privacyLevel === "A" && !loading && (
+          <p className="text-[11px] text-muted-foreground">
+            You chose Maximum privacy, so your full name, photo, location, email and date
+            of birth stay private. To share any of them, switch to Balanced in Edit profile.
+          </p>
         )}
 
         {dirty && (

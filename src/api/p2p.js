@@ -321,6 +321,18 @@ export async function verifyUserPassword(email, password) {
   return res.data.length > 0;
 }
 
+/**
+ * Is this email already registered? SP 1701 does not refuse duplicates, so
+ * sign-up asks view 1699 first. The filter is case-insensitive on the server
+ * (verified 2026-12-10: an upper-cased address finds the same rows).
+ */
+export async function emailInUse(email) {
+  const clean = String(email ?? "").trim();
+  if (!clean) return false;
+  const res = await listUsers({ page: 1, pagesize: 1, filters: { OM_USER_EMAIL: clean } });
+  return res.data.length > 0;
+}
+
 /** Read a single member back by registration number (used to verify a save). */
 export async function getUserByRegNo(regNo) {
   const res = await listUsers({
@@ -1312,11 +1324,26 @@ export async function listFieldVisibility({ userId, type } = {}) {
   return out;
 }
 
+/**
+ * Fields that Maximum privacy (option A) keeps to the member alone. Option A is
+ * a ceiling: a per-field choice cannot open these up while A is selected
+ * (client testing FT-043 — the two settings used to contradict each other).
+ */
+export function lockedByPrivacyLevel(privacyLevel, fieldKey) {
+  if (privacyLevel !== PRIVACY_LEVEL.A) return false;
+  const f = PRIVACY_FIELDS.find((x) => x.key === fieldKey);
+  return f?.defaults.A === FIELD_VISIBILITY.PRIVATE;
+}
+
 /** Every field's visibility: the member's own choice, else their option's default. */
 export function resolveFieldVisibility(privacyLevel, stored = {}) {
   const level = privacyLevel === PRIVACY_LEVEL.A ? "A" : "B";
   const out = {};
-  for (const f of PRIVACY_FIELDS) out[f.key] = stored[f.key] || f.defaults[level];
+  for (const f of PRIVACY_FIELDS) {
+    out[f.key] = lockedByPrivacyLevel(privacyLevel, f.key)
+      ? FIELD_VISIBILITY.PRIVATE
+      : stored[f.key] || f.defaults[level];
+  }
   return out;
 }
 
